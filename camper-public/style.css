@@ -66,3 +66,12 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:18px 0}.check{dis
 .ledger-sums dd{margin:3px 0 0;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
 .ledger-sums .ledger-balance-check{margin:.65rem 0 0}
 @media(max-width:760px){.ledger-sums{padding:12px 14px}.ledger-sums dl{gap:.6rem 1.2rem}}
+
+.file-grid .invoice-card{min-width:0;padding:12px}
+.invoice-open{display:block;width:100%;padding:0;border:0;background:transparent;color:var(--ink);text-align:left}
+.invoice-open:hover{background:transparent}.invoice-open:hover strong{text-decoration:underline}
+.invoice-open strong{display:block;margin:9px 0 5px;overflow-wrap:anywhere}
+.invoice-preview{display:grid;place-items:center;height:148px;border:1px solid var(--line);border-radius:6px;background:#eef1ec;overflow:hidden}
+.invoice-preview img{max-width:100%;max-height:138px;object-fit:contain;box-shadow:0 1px 4px #213d3228}
+.invoice-preview span{font-size:13px;color:var(--green)}
+.invoice-preview [hidden]{display:none}
