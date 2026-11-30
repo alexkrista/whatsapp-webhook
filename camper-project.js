@@ -249,7 +249,7 @@ function registerCamper(app,options={}){
    const file=(await store.read()).files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
    if(!file)return res.sendStatus(404);
    const terms=file.paymentTerms,previewOnly=req.body?.previewOnly===true;
-   const complete=terms?.payee&&terms.iban&&terms.reference;
+   const complete=terms&&require('./camper-payment-qr').possibleAccountName(terms.payee)&&terms.iban&&terms.reference;
    if(complete)return res.json(previewOnly?{ready:true,terms,issues:[]}:{state:await store.read(),ready:true});
    if(!['application/pdf','image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Bitte einen PDF- oder Bildbeleg verwenden.');
    const limit=25*1024*1024;

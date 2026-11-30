@@ -74,3 +74,10 @@ test('a separately drawn footer column cannot supply a field label as the paymen
   assert.equal(result.terms.totalMinor, 32024);
   assert.equal(result.terms.reference, 'AU842718');
 });
+
+test('a previously stored footer label cannot be used to create a payment QR', () => {
+  const {invoiceTerms, paymentPayload} = require('../camper-payment-qr');
+  const oldTerms = {...paymentText(fixture.join('\n')).terms, currency: 'EUR', payee: 'USt-ID:'};
+  assert.throws(() => paymentPayload(oldTerms, oldTerms.totalMinor), /Empfängers/);
+  assert.throws(() => invoiceTerms(oldTerms), /Empfängers/);
+});

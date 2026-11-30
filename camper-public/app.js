@@ -30,7 +30,7 @@
     ${due&&bank?`<p>${due.ambiguous?'Zahlung noch zuzuordnen':due.due?'Zu zahlen '+money(due.due/100):'Bezahlt'}</p>`:''}
     <div class="actions"><button type="button" data-invoice-terms="${esc(f.id)}">Zahlungsdaten</button>
      ${!t?'<button type="button" data-read-payment="'+esc(f.id)+'">QR aus Beleg lesen</button>':''}
-     ${t?.iban&&t.payee&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div></article>`;
+     ${t?.iban&&possibleAccountName(t.payee)&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div></article>`;
   }).join('');
   return '<section class="panel"><h2>Rechnungssammlung</h2><div id="advance-drop" class="drop-zone"><button type="button" data-action="upload-advance">Vorkasserechnung auswählen</button> oder hier hineinziehen für Zahlungs-QR</div><div class="actions"><button data-action="upload-invoice">+ Rechnung hochladen</button></div>'+
    (list?'<div class="file-grid">'+list+'</div>':'<p class="muted">Keine Rechnungsbelege für diese Fahrzeugauswahl.</p>')+'</section>';
@@ -103,6 +103,7 @@
  });
  function paymentEditor(file,suggestion,notice=''){
   const t={...suggestion,...Object.fromEntries(Object.entries(file.paymentTerms||{}).filter(([,value])=>value!==''&&value!=null))};
+  if(!possibleAccountName(t.payee))t.payee=suggestion?.payee||'';
   editing={kind:'invoice-terms',row:file};
   $('#edit-form').innerHTML=`<div class="payment-review">${originalPanel(file)}<section class="payment-fields"><h2>Zahlungsdaten</h2>
    <label>Rechnungsbetrag laut Beleg (EUR)<input name="invoiceTotal" type="number" min="0.01" step="0.01" required value="${t.totalMinor?(t.totalMinor/100).toFixed(2):''}"></label>
@@ -118,7 +119,7 @@
  async function openPaymentDetails(file){
   paymentEditor(file);
   const fields=$('#edit-form .payment-fields'),t=file.paymentTerms;
-  if(t?.totalMinor&&t.payee&&t.iban&&t.reference)return;
+  if(t?.totalMinor&&possibleAccountName(t.payee)&&t.iban&&t.reference)return;
   const active=()=>fields.isConnected&&$('#editor').open&&!busy;
   message('Zahlungsdaten werden aus dem Original gelesen …');
   try{

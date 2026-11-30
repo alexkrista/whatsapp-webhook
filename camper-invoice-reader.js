@@ -1,6 +1,6 @@
 'use strict';
 
-const {invoiceTerms, paymentPayload, normalizeIban} = require('./camper-payment-qr');
+const {invoiceTerms, paymentPayload, normalizeIban, possibleAccountName} = require('./camper-payment-qr');
 const moneyPattern = /(?<![\d.,])(?:\d{1,3}(?:[. '’]\d{3})+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2}|\d+[,.]\d{2})(?!\d)/g;
 const legalName = /\b(?:GmbH|AG|GmbH\s*&\s*Co\.?\s*KG|KG|OG|e\.\s*U\.|Ltd\.?|S\.?r\.?l\.?|UG|e\.?K\.?)\b/i;
 const unique = values => [...new Set(values.filter(Boolean))];
@@ -22,12 +22,6 @@ function ibans(lines) {
     }
   }
   return unique(found);
-}
-function possibleAccountName(value) {
-  return value.length >= 2 && value.length <= 70 && /\p{L}/u.test(value)
-    && !/^(?:USt[ .-]?Id|UID|IBAN|BIC|SWIFT|Web|Internet|Telefon|Fax|Bankverbindung|E-?Mail|Steuer[ -]?Nr)\s*[:.]/i.test(value)
-    && !/^(?:https?:\/\/|www\.|[A-Z]{2}\s*\d{2}[\d\s-]+$)/i.test(value)
-    && !value.endsWith(':');
 }
 function paymentText(text) {
   const lines=text.normalize('NFKC').replace(/\u00ad/g,'').split(/\r?\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
