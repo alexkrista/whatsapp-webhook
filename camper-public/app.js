@@ -84,68 +84,118 @@
  document.addEventListener('change',async e=>{if(e.target.id!=='preview-upload'||!e.target.files.length)return;const input=e.target,file=input.files[0];try{if(file.size>LOCAL_LIMIT)throw Error('Vorschaubild bitte kleiner als 10 MB wählen.');message('Vorschaubild wird gespeichert …');state=await api('files/'+input.dataset.fileId+'/preview',{method:'POST',raw:true,headers:{'Content-Type':'application/octet-stream'},body:file});render();message('Vorschaubild gespeichert.');}catch(err){message(err.message,true);}finally{input.value='';}});
 
 
- function bankCard(){
-  const account=bank?.account;
-  const format=(amount,currency)=>new Intl.NumberFormat('de-AT',{style:'currency',currency}).format(Number(amount));
-  const files=state.files.filter(file=>file.category==='rechnung');
-  const transfers=bank?.rows||[];
-  const manual=state.costs.filter(row=>['einzahlung','bezahlt'].includes(row.status));
+ const bankMoney=(amount,currency)=>new Intl.NumberFormat('de-AT',{style:'currency',currency}).format(Number(amount));
+ const payerNames={egon:'Egon',elio:'Elio',other:'Sonstiger Eingang'};
+ let bankMissingOnly=false;
+
+ function contributionTable(transfers, currency){
   const totals=new Map();
   for(const row of transfers){
-   const pair=totals.get(row.currency)||{egon:0,elio:0,spentEgon:0,spentElio:0};
-   const decimals=new Intl.NumberFormat('de-AT',{style:'currency',currency:row.currency}).resolvedOptions().maximumFractionDigits;
-   const unit=10**decimals;
+   const unit=10**new Intl.NumberFormat('de-AT',{style:'currency',currency:row.currency}).resolvedOptions().maximumFractionDigits;
    const amount=Math.round(Number(row.amount)*unit);
    if(!Number.isSafeInteger(amount))continue;
-   if(amount>0&&['egon','elio'].includes(row.payer))pair[row.payer]+=amount;
+   const pair=totals.get(row.currency)||{egon:0,elio:0,spentEgon:0,spentElio:0,unit};
+   if(amount>0 && ['egon','elio'].includes(row.payer))pair[row.payer]+=amount;
    if(amount<0){
     const egon=Math.round(-amount*(row.egonPercent??50)/100);
     pair.spentEgon+=egon;
     pair.spentElio+=-amount-egon;
    }
-   totals.set(row.currency,{...pair,unit});
+   totals.set(row.currency,pair);
   }
-  const payments=[...(totals.size?totals:new Map([['EUR',{egon:0,elio:0,spentEgon:0,spentElio:0,unit:100}]]))].map(([currency,pair])=>{
-   const money=amount=>esc(format(amount/pair.unit,currency));
-   const line=(name,paid,spent)=>'<tr><th scope="row">'+name+'</th><td>'+money(paid)+'</td><td>'+money(spent)+'</td><td>'+money(paid-spent)+'</td></tr>';
-   return '<table><caption>'+esc(currency)+'</caption><thead><tr><th>Camper</th><th>Eingezahlt</th><th>Ausgabenanteil</th><th>Rechnerischer Rest</th></tr></thead><tbody>'+
-    line('Egon',pair.egon,pair.spentEgon)+line('Elio',pair.elio,pair.spentElio)+'</tbody></table><p>Unterschied bei den Einzahlungen '+money(Math.abs(pair.egon-pair.elio))+'</p>';
+  if(!totals.size)return '';
+  return [...totals].map(([code,pair])=>{
+   const money=n=>esc(bankMoney(n/pair.unit,code));
+   const line=(name,paid,spent)=>`<tr><th scope="row">${name}</th><td>${money(paid)}</td><td>${money(spent)}</td><td>${money(paid-spent)}</td></tr>`;
+   const suffix=totals.size>1||code!==currency?' · '+esc(code):'';
+   return `<section class="ledger-comparison"><h4>Egon und Elio${suffix}</h4>
+    <table aria-label="Einzahlungen und Ausgabenanteile ${esc(code)}"><thead><tr><th>Camper</th><th>Eingezahlt</th><th>Ausgabenanteil</th><th>Rechnerischer Rest</th></tr></thead><tbody>
+    ${line('Egon',pair.egon,pair.spentEgon)}${line('Elio',pair.elio,pair.spentElio)}</tbody></table>
+    <p class="ledger-note">Differenz der Einzahlungen <strong>${money(Math.abs(pair.egon-pair.elio))}</strong></p></section>`;
   }).join('');
-  const unknown=transfers.filter(row=>Number(row.amount)>0&&!row.payer).length;
-  const rows=[...transfers,...manual.filter(row=>vehicle==='all'||row.vehicle==='both'||row.vehicle===vehicle).map(row=>({
+ }
+
+ function bankCard(){
+  const account=bank?.account, transfers=bank?.rows||[];
+  const open=transfers.filter(row=>Number(row.amount)>0&&!row.payer).length;
+  const manual=state.costs.filter(row=>['einzahlung','bezahlt'].includes(row.status) && (vehicle==='all'||row.vehicle==='both'||row.vehicle===vehicle)).map(row=>({
    ...row,manual:true,date:row.date||String(row.created||'').slice(0,10),label:row.title,currency:'EUR',amount:row.status==='einzahlung'?row.amount:-row.amount
-  }))].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
-  const table=rows.map(row=>{
-   function documentCell(kind, selected, candidates, missing){
-    const file=candidates.find(entry=>entry.id===selected);
-    return '<td>'+(file?'<a href="/camper/api/files/'+encodeURIComponent(file.id)+'" target="_blank" rel="noopener">'+esc(file.name)+'</a>':missing)+
-     '<div><select aria-label="'+(kind==='vorkasse'?'Vorkassebeleg zuordnen':'Rechnung zuordnen')+'"><option value="">Kein Beleg</option>'+candidates.map(entry=>'<option value="'+esc(entry.id)+'" '+(entry.id===selected?'selected':'')+'>'+esc(entry.name)+'</option>').join('')+
-     '</select> <button data-man-kind="'+kind+'" data-man-beleg="'+esc(row.id)+'">Speichern</button></div></td>';
-   }
-   const amount=Number(row.amount);
-   if(row.manual){
-    const file=files.find(entry=>entry.id===row.fileId), advance=state.files.find(entry=>entry.id===row.prepaymentId);
-    return '<tr'+(file?'':' data-beleg-fehlt')+'><td>'+esc(row.date.split('-').reverse().join('.'))+'</td><td>'+esc(row.label)+' · Manuell</td><td>'+(amount>0?esc(format(amount,row.currency)):'')+'</td><td>'+(amount<0?esc(format(-amount,row.currency)):'')+'</td><td>'+(advance?'<button data-view="'+esc(advance.id)+'">'+esc(advance.name)+'</button>':'–')+'</td><td>'+
-     (file?'<button data-view="'+esc(file.id)+'">'+esc(file.name)+'</button>':'')+' <button data-edit="cash-entry" data-id="'+esc(row.id)+'">Bearbeiten</button></td></tr>';
-   }
-   const payer=amount>0?'<div><select aria-label="Einzahler">'+[['','Bitte zuordnen'],['egon','Egon'],['elio','Elio'],['other','Sonstiger Eingang']].map(([id,label])=>'<option value="'+id+'" '+((row.payer||'')===id?'selected':'')+'>'+label+'</option>').join('')+'</select> <button data-man-payer="'+esc(row.id)+'">Speichern</button></div>':'';
-   const percent=row.egonPercent??50;
-   const split=amount<0?'<div><label>Egon <input type="number" min="0" max="100" step="1" value="'+percent+'" aria-label="Ausgabenanteil Egon in Prozent"> %</label> · Elio '+(100-percent)+' % <button data-man-split="'+esc(row.id)+'">Speichern</button></div>':'';
-   return '<tr'+(files.some(entry=>entry.id===row.fileId)?'':' data-beleg-fehlt')+'><td>'+esc(row.date.split('-').reverse().join('.'))+'</td><td>'+esc(row.label)+payer+split+'</td><td>'+(amount>0?esc(format(amount,row.currency)):'')+'</td><td>'+(amount<0?esc(format(-amount,row.currency)):'')+'</td>'+
-    documentCell('vorkasse',row.prepaymentId,state.files,'')+documentCell('rechnung',row.fileId,files,'<strong>Rechnung fehlt</strong>')+'</tr>';
+  }));
+  const rows=[...transfers,...manual].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+  const docs=new Map(state.files.map(file=>[file.id,file]));
+  function docLink(id,label){
+   const file=docs.get(id);
+   return file?`<a href="/camper/api/files/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="${esc(file.name)}">${label}</a>`:'';
+  }
+  const body=rows.map(row=>{
+   const amount=Number(row.amount), percent=row.egonPercent??50;
+   const assignment=row.manual?(labels[row.vehicle]||'Manuell'):amount>0?(payerNames[row.payer]||'Noch offen'):`Egon ${percent} % · Elio ${100-percent} %`;
+   const files=[docLink(row.prepaymentId,'Vorkasse'),docLink(row.fileId,'Rechnung')].filter(Boolean);
+   const missing=!(docs.has(row.fileId)&&docs.get(row.fileId).category==='rechnung');
+   const origin=row.manual?'manual':'bank', id=esc(row.id);
+   return `<tr data-ledger-row ${missing?'data-missing-invoice':''} ${bankMissingOnly&&!missing?'hidden':''}>
+    <td class="ledger-date">${esc(row.date.split('-').reverse().join('.'))}</td>
+    <td class="ledger-label">${esc(row.label)}${row.manual?'<span class="ledger-origin">Manuell</span>':''}</td>
+    <td class="ledger-money ledger-in">${amount>0?esc(bankMoney(amount,row.currency)):''}</td>
+    <td class="ledger-money">${amount<0?esc(bankMoney(-amount,row.currency)):''}</td>
+    <td class="ledger-assignment${!row.manual&&amount>0&&!row.payer?' ledger-pending':''}">${esc(assignment)}</td>
+    <td class="ledger-docs">${files.join('<span aria-hidden="true"> · </span>')||'<span class="ledger-dash" aria-label="Kein Beleg">–</span>'}</td>
+    <td><div class="ledger-row-actions"><button type="button" data-ledger-edit="${id}" data-origin="${origin}">Bearbeiten</button>
+    <button type="button" data-ledger-delete="${id}" data-origin="${origin}">Löschen</button></div></td></tr>`;
   }).join('');
-  return '<article class="panel bank-card"><div class="heading"><h3>Kassenbuch</h3><div><button data-action="cash-entry">+ Buchung</button> <button data-bank-refresh>Aktualisieren</button></div></div>'+
-   (account?'<strong class="bank-amount">'+esc(format(account.balance,account.currency))+'</strong><p>Stand vom '+esc(new Date(bank.fetchedAt).toLocaleString('de-AT'))+'</p>':'<p>In Brain auf „MAN-TGE-Konto an Camper senden“ klicken.</p>')+
-   (bankError?'<p class="error">'+esc(bankError)+'</p>':'')+
-   '<h4>Einzahlungen von Egon und Elio · Revolut MAN TGE</h4>'+payments+(unknown?'<p>'+unknown+' Eingang/Eingänge noch ohne Zuordnung</p>':'')+
-   (rows.length?'<label><input id="man-beleg-filter" type="checkbox"> Nur Buchungen ohne Rechnung</label><div style="overflow:auto"><table><thead><tr><th>Datum</th><th>Bezeichnung</th><th>Eingang</th><th>Ausgang</th><th>Vorkasse / Zahlungsnachweis</th><th>Rechnung</th></tr></thead><tbody>'+table+'</tbody></table></div>':'<p>Keine Buchungen übertragen.</p>')+'</article>';
+  const count=rows.length===1?'1 Buchung':rows.length+' Buchungen';
+  return `<article class="panel bank-card ledger"><div class="heading ledger-heading"><h2>Kassenbuch</h2>
+   <div class="ledger-tools"><button data-bank-refresh>Aktualisieren</button><button class="primary" data-action="cash-entry">+ Buchung</button></div></div>
+   <div class="ledger-overview"><section class="ledger-account"><h3>Revolut Business · MAN TGE</h3>
+   ${account?`<strong class="ledger-balance">${esc(bankMoney(account.balance,account.currency))}</strong><p>Kontostand vom ${esc(new Date(bank.fetchedAt).toLocaleString('de-AT',{dateStyle:'short',timeStyle:'short'}))}</p>`:'<p>In Brain auf „MAN-TGE-Konto an Camper senden“ klicken.</p>'}
+   ${open?`<p class="ledger-notice">${open===1?'1 Eingang ohne Zuordnung':open+' Eingänge ohne Zuordnung'}</p>`:''}</section>
+   ${contributionTable(transfers,account?.currency||'EUR')}</div>
+   ${bankError?`<p role="alert">${esc(bankError)}</p>`:''}
+   <div class="ledger-toolbar"><h3>${count}</h3><label class="ledger-filter"><input id="man-beleg-filter" type="checkbox" ${bankMissingOnly?'checked':''}>Nur Buchungen ohne Rechnung</label></div>
+   ${rows.length?`<div class="ledger-scroll" role="region" aria-label="Buchungsliste" tabindex="0"><table class="ledger-table"><thead><tr>
+    <th>Datum</th><th>Bezeichnung</th><th class="ledger-money">Ein</th><th class="ledger-money">Aus</th><th>Zuordnung</th><th>Belege</th><th>Aktionen</th>
+    </tr></thead><tbody>${body}</tbody></table></div>`:''}
+   <p class="ledger-empty" ${rows.length&&(!bankMissingOnly||rows.some(r=>docs.get(r.fileId)?.category!=='rechnung'))?'hidden':''}>${rows.length?'Alle Buchungen haben eine Rechnung.':'Keine Buchungen erfasst.'}</p></article>`;
  }
  document.addEventListener('change',event=>{
-  if(event.target.id==='man-beleg-filter'){
-   for(const row of event.target.closest('article').querySelectorAll('tbody tr'))row.hidden=event.target.checked&&!row.hasAttribute('data-beleg-fehlt');
+  if(event.target.id!=='man-beleg-filter')return;
+  bankMissingOnly=event.target.checked;
+  const ledger=event.target.closest('.ledger'), rows=ledger.querySelectorAll('[data-ledger-row]');
+  for(const row of rows)row.hidden=bankMissingOnly&&!row.hasAttribute('data-missing-invoice');
+  ledger.querySelector('.ledger-empty').hidden=[...rows].some(row=>!row.hidden);
+ });
+ function openBankEditor(row){
+  editing={kind:'bank-row',row};
+  const inbound=Number(row.amount)>0;
+  const opt=(id,name,current)=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(name)}</option>`;
+  const fileField=(key,label,files)=>{
+   const current=row[key]||'';
+   const options=files.map(f=>opt(f.id,f.name,current));
+   if(current&&!files.some(f=>f.id===current))options.push(opt(current,'Bisheriger Beleg (nicht verfügbar)',current));
+   return `<label>${label}<select name="${key}">${opt('','Kein Beleg',current)}${options.join('')}</select></label>`;
+  };
+  $('#edit-form').innerHTML=`<h2>Buchung bearbeiten</h2><p class="ledger-edit-description">${esc(row.label)}</p>
+   <p class="muted">${esc(row.date.split('-').reverse().join('.'))} · ${inbound?'Eingang':'Ausgang'} ${esc(bankMoney(Math.abs(row.amount),row.currency))}</p>
+   ${inbound?`<label>Einzahler<select name="payer">${Object.entries({'':'Noch offen',...payerNames}).map(([id,name])=>opt(id,name,row.payer||'')).join('')}</select></label>`:
+   `<label>Ausgabenanteil Egon (%)<input name="egonPercent" type="number" min="0" max="100" step="1" required value="${esc(row.egonPercent??50)}"></label>
+    <p class="muted" data-elio-share>Elio: ${100-(row.egonPercent??50)} %</p>`}
+   ${fileField('prepaymentId','Vorkasse / Zahlungsnachweis',state.files)}
+   ${fileField('fileId','Rechnung',state.files.filter(f=>f.category==='rechnung'))}
+   <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button></div>`;
+  $('#editor').showModal();message('');
+ }
+ document.addEventListener('input',event=>{
+  if(event.target.name==='egonPercent' && editing?.kind==='bank-row'){
+   $('[data-elio-share]').textContent=event.target.validity.valid?'Elio: '+(100-event.target.valueAsNumber)+' %':'';
   }
  });
-
+ async function deleteLedgerRow(row,manual){
+  const text='„'+(manual?row.title:row.label)+'“ vom '+(row.date||String(row.created||'').slice(0,10)).split('-').reverse().join('.')+' aus dem Kassenbuch löschen?';
+  if(!confirm(text+(manual?'':'\n\nDie Bewegung bleibt bei Revolut. Beim erneuten Übertragen bleibt diese Zeile in Camper gelöscht.')))return;
+  if(manual)state=await api('items/costs/'+encodeURIComponent(row.id),{method:'DELETE',body:{version:row.version}});
+  else bank=await api('man-tge/rows/'+encodeURIComponent(row.id),{method:'DELETE',body:{previous:row}});
+  render();message('Buchung aus dem Kassenbuch gelöscht.');
+ }
  async function loadBank(){if(bankLoading)return;bankLoading=true;bankError='';try{bank=await api('bank-balance');}catch(e){bankError=e.message;if(bank)bank.stale=true;}finally{bankLoading=false;}}
  function decisionCell(r,who,key,type='text'){const field=key+who,value=r[field]??(key==='person'?r.person:key==='due'?r.date:key==='decisionStatus'?(r['answer'+who]?'entschieden':'offen'):'')??'';const attrs=' data-decision="'+r.id+'" data-kind="'+r._kind+'" data-field="'+field+'" aria-label="'+esc(key+' '+who)+'"';return type==='select'?'<select'+attrs+'>'+['offen','entschieden','vertagt'].map(v=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+v+'</option>').join('')+'</select>':type==='textarea'?'<textarea'+attrs+'>'+esc(value)+'</textarea>':'<input type="'+type+'"'+attrs+' value="'+esc(value)+'">';}
 
@@ -163,7 +213,7 @@
  if(page==='Start'){main.innerHTML=heading('Euer gemeinsamer Ausbau') +`<div class="grid">${['egon','elio'].filter(v=>vehicle==='all'||vehicle===v).map(v=>`<article class="panel"><h3>${labels[v]}</h3><p>${state.tasks.filter(r=>r.vehicle===v||r.vehicle==='both').filter(r=>r.status!=='erledigt').length} offene Aufgaben</p><button data-vehicle="${v}">Fahrzeug öffnen</button></article>`).join('')}<article class="panel full"><h3>${labels[vehicle]} · Budget</h3>${metrics()}</article><article class="panel"><h3>Als Nächstes</h3>${rows('tasks').filter(r=>r.status!=='erledigt').sort((a,b)=>(a.date||'z').localeCompare(b.date||'z')).slice(0,4).map(r=>item(r,'tasks')).join('')||'<p class="muted">Noch keine Aufgaben. Beginnt mit eurer Arbeitsliste.</p>'}</article><article class="panel"><h3>Neue Pläne & Unterlagen</h3>${rows('files').slice(-4).reverse().map(r=>`<div class="row">${esc(r.name)}<br><span class="muted">${esc(r.by)} · ${esc(r.versionLabel)}</span></div>`).join('')||'<p class="muted">Noch keine Dateien hochgeladen.</p>'}</article></div>`;}
  else if(page==='Aufgaben'){main.innerHTML=heading('Aufgaben','tasks','+ Aufgabe')+`<div class="board">${['offen','in-arbeit','freigabe','erledigt'].map(status=>`<section class="lane"><h3>${labels[status]}</h3>${filtered(entries()).filter(r=>r.status===status).map(r=>`<article class="task"><strong>${esc(r.title)}</strong><div>${tags(r)}</div><div class="row-buttons"><button data-edit="${r._kind||'tasks'}" data-id="${r.id}">Öffnen</button><button data-copy="${r.id}" data-kind="${r._kind||'tasks'}">Kopieren & ändern</button>${wa(r,r._kind||'tasks')}</div></article>`).join('')||'<p class="muted">Keine Aufgaben</p>'}</section>`).join('')}</div>`;}
  else if(page==='Pläne & Dateien'){main.innerHTML=heading('Pläne & Dateien','upload','+ Datei / Planstand')+driveNotice()+'<div id="plan-drop" class="drop-zone" tabindex="0" role="button" aria-label="Pläne hochladen">Anlagen hier hineinziehen – Pläne, Angebote oder Rechnungen<br><button data-action="upload">Dateien auswählen</button></div><p class="hint">JPEG, PNG und PDF direkt ansehen. SketchUp: Originaldatei plus Link zur 3D-Ansicht. Neue Planstände separat hochladen, damit ältere erhalten bleiben.</p><div class="file-grid">'+'<label>Ablage<select id="file-category">'+optionsForCategories()+'</select></label>'+rows('files').filter(r=>r.category!=='mail'&&r.category!=='idee'&&(fileCategory==='all'||(r.category||'plan')===fileCategory)).slice().reverse().map(file).join('')+'</div>';}
- else if(page==='Budget & Einkauf'){const s=summary();main.innerHTML=heading('Budget & Einkauf','purchases','+ Anfrage / Einkauf')+bankCard()+`<article class="panel">${metrics()}<p class="muted">Zusätzlich geplant: ${money(s.planned)} · Eingezahlt: ${money(s.deposits)}</p><p class="muted">„Noch frei“ = Budget − bezahlt − offen bestellt. Gemeinsame Kosten werden je Fahrzeug zur Hälfte gerechnet.</p><button data-action="budget">Budgets festlegen</button></article><div class="actions"><button data-action="costs">+ Sonstiger Betrag / Einzahlung</button></div><p class="hint">Anfrage → Angebot → Auftrag / Bestellung → Rechnung · Ein Vorgang zählt einmal im Budget.</p>${bankCard()}${invoiceCollection()}<div class="file-grid">${rows('purchases').slice().reverse().map(purchaseCard).join('')}</div><article class="panel" style="margin-top:18px">${rows('costs').filter(r=>!['einzahlung','bezahlt'].includes(r.status)).slice().reverse().map(r=>item(r,'costs')).join('')||'<p>Keine geplanten oder bestellten Kosten.</p>'}</article><p class="muted">Kontostand und Einkaufsbudget werden getrennt angezeigt. Der TGE-Saldo bleibt im Firmen-Gesamtsaldo enthalten.</p>`;}
+ else if(page==='Budget & Einkauf'){const s=summary();main.innerHTML=heading('Budget & Einkauf','purchases','+ Anfrage / Einkauf')+bankCard()+`<article class="panel">${metrics()}<p class="muted">Zusätzlich geplant: ${money(s.planned)} · Eingezahlt: ${money(s.deposits)}</p><p class="muted">„Noch frei“ = Budget − bezahlt − offen bestellt. Gemeinsame Kosten werden je Fahrzeug zur Hälfte gerechnet.</p><button data-action="budget">Budgets festlegen</button></article><div class="actions"><button data-action="costs">+ Sonstiger Betrag / Einzahlung</button></div><p class="hint">Anfrage → Angebot → Auftrag / Bestellung → Rechnung · Ein Vorgang zählt einmal im Budget.</p>${invoiceCollection()}<div class="file-grid">${rows('purchases').slice().reverse().map(purchaseCard).join('')}</div><article class="panel" style="margin-top:18px">${rows('costs').filter(r=>!['einzahlung','bezahlt'].includes(r.status)).slice().reverse().map(r=>item(r,'costs')).join('')||'<p>Keine geplanten oder bestellten Kosten.</p>'}</article><p class="muted">Kontostand und Einkaufsbudget werden getrennt angezeigt. Der TGE-Saldo bleibt im Firmen-Gesamtsaldo enthalten.</p>`;}
  else if(page==='Stunden'){const total=rows('hours').reduce((n,r)=>n+share(r),0);main.innerHTML=heading('Stunden & Aufwand','hours','+ Stunden')+`<p>Gesamt: <strong>${total.toLocaleString('de-AT')} h</strong> · Gemeinsame Stunden werden je Fahrzeug hälftig gerechnet.</p><article class="panel">${rows('hours').slice().reverse().map(r=>item(r,'hours')).join('')||'<p>Noch keine Stunden erfasst.</p>'}</article>`;}
  else if(page==='Mails'){main.innerHTML=heading('Projektmails · man@krista.at')+`<div id="plan-drop" class="drop-zone" tabindex="0" role="button" aria-label="Anlagen hochladen">Anlagen vom PC hier hineinziehen<br><button data-action="upload">Dateien auswählen / ablegen</button></div><section class="panel"><div class="heading"><h3>Gemeinsames Postfach</h3><div class="actions"><button data-compose>Neue Mail</button><button data-mail-refresh>Neu laden</button></div></div><p class="muted">Microsoft 365 · 50 neueste Mails je Ordner · gemeinsames Postfach für beide Camper</p><div class="actions"><button data-mail-folder="inbox">Posteingang</button><button data-mail-folder="sentitems">Gesendet</button>${actor.admin?'<button data-ms-connect>Verbinden / Senderecht</button>':''}</div><div id="ms-login"></div><div id="mailbox-panel"></div></section><details style="margin-top:20px"><summary>Eigene Mailnotizen & hochgeladene EML</summary><div class="actions"><button data-action="mails">+ Mailnotiz</button><button data-action="upload-mail">+ EML hochladen</button></div><article class="panel" style="margin-top:18px">${rows('mails').slice().reverse().map(r=>item(r,'mails')).join('')||'<p>Noch keine Mailnotizen.</p>'}</article><div class="file-grid" style="margin-top:18px">${rows('files').filter(r=>r.category==='mail').map(file).join('')}</div></details>`;renderMailbox();}
 
@@ -199,8 +249,19 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  async function load(){state=await api('state');if(actor.admin)users=await api('users');render();if(page==='Mails')await loadMailbox();}
  $('#login-form').onsubmit=async e=>{e.preventDefault();try{await api('login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await boot();message('');}catch(err){message(err.message,true);}};
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
- document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.hasAttribute('data-drive-prepare')){b.disabled=true;try{message('OneDrive-Projektordner wird vorbereitet …');await api('onedrive/prepare',{method:'POST',body:{}});await loadDrive();render();message('Projektordner Camperwerkstatt mit Egon, Elio und Beide Camper ist vorbereitet.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-drive-refresh')){await loadDrive();render();}else if(b.hasAttribute('data-drive-connect')){await connectMicrosoft(true);}else if(b.dataset.previewAdd){const input=$('#preview-upload');input.dataset.fileId=b.dataset.previewAdd;input.click();}else if(b.hasAttribute('data-preview-attachment')){const att=cloudDetail.attachments[Number(b.dataset.previewAttachment)],url=attachmentUrl(cloudDetail.id,att.id);if(!/\.(pdf|png|jpe?g)$/i.test(att.name)){message('Diesen Dateityp bitte über Öffnen / herunterladen öffnen.');return;}$('#preview').innerHTML='<button data-back-mail>Zurück zur Mail</button><h2>'+esc(att.name)+'</h2>'+(/\.pdf$/i.test(att.name)?'<iframe title="Anhang" src="'+url+'"></iframe>':'<img alt="'+esc(att.name)+'" src="'+url+'">');}else if(b.hasAttribute('data-back-mail')){$('#viewer').close();await openCloudMail(cloudDetail.id);}else if(b.hasAttribute('data-import-attachment')){const att=cloudDetail.attachments[Number(b.dataset.importAttachment)];organizeFile(att,{messageId:cloudDetail.id,attachmentId:att.id});}else if(b.dataset.organizeFile){organizeFile(state.files.find(f=>f.id===b.dataset.organizeFile));}else if(b.hasAttribute('data-compose')){openCompose();}else if(b.hasAttribute('data-reply')){openCompose(cloudDetail);}else if(b.hasAttribute('data-ms-connect')){await connectMicrosoft();}else if(b.dataset.mailFolder){mailFolder=b.dataset.mailFolder;await loadMailbox();}else if(b.hasAttribute('data-mail-refresh')){await loadMailbox();}else if(b.dataset.cloudmail){await openCloudMail(b.dataset.cloudmail);}else if(b.dataset.page){page=b.dataset.page;render();if(page==='Mails')await loadMailbox();}else if(b.dataset.fromIdea){const idea=state.ideas.find(r=>r.id===b.dataset.fromIdea);if(!idea)throw Error('Idee fehlt.');openEditor(b.dataset.target,{title:idea.title,vehicle:idea.vehicle,notes:idea.notes+'\n'+(idea.url||''),sourceIdea:idea.id},'idea');}else if(b.dataset.purchaseUpload){pendingFiles=[];uploadPurchase=b.dataset.purchaseUpload;openEditor('upload');}else if(b.hasAttribute('data-history')){showHistory(b.dataset.history,b.dataset.kind);}else if(b.hasAttribute('data-bank-refresh')){await loadBank();render();}else if(b.hasAttribute('data-man-split')){const row=bank.rows.find(entry=>entry.id===b.dataset.manSplit), input=b.parentElement.querySelector('input');if(!input.value||!input.reportValidity())return;b.disabled=true;try{await api('man-tge/split',{method:'PUT',body:{id:row.id,egonPercent:input.valueAsNumber,previousPercent:row.egonPercent??50}});await loadBank();render();message('Ausgabenaufteilung gespeichert.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-man-payer')){const row=bank.rows.find(entry=>entry.id===b.dataset.manPayer);b.disabled=true;try{await api('man-tge/payer',{method:'PUT',body:{id:row.id,payer:b.parentElement.querySelector('select').value,previousPayer:row.payer||''}});await loadBank();render();message('Einzahler gespeichert.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-man-beleg')){const row=bank.rows.find(entry=>entry.id===b.dataset.manBeleg);b.disabled=true;try{await api('man-tge/beleg',{method:'PUT',body:{id:row.id,fileId:b.parentElement.querySelector('select').value,kind:b.dataset.manKind,previousFileId:(b.dataset.manKind==='vorkasse'?row.prepaymentId:row.fileId)||''}});await loadBank();render();message('Belegzuordnung gespeichert.');}finally{b.disabled=false;}}else if(b.dataset.action){pendingFiles=[];uploadPurchase='';openEditor(b.dataset.action);}else if(b.dataset.copy){const source=state[b.dataset.kind||'tasks'].find(r=>r.id===b.dataset.copy);if(!source)throw Error('Aufgabe nicht mehr vorhanden. Bitte neu laden.');openEditor(b.dataset.kind||'tasks',source,true);}else if(b.dataset.edit)openEditor(b.dataset.edit,state[b.dataset.edit==='cash-entry'?'costs':b.dataset.edit].find(r=>r.id===b.dataset.id));else if(b.dataset.vehicle){vehicle=b.dataset.vehicle;$('#vehicle').value=vehicle;page='Aufgaben';render();}else if(b.hasAttribute('data-close'))$('#editor').close();else if(b.hasAttribute('data-delete')){if(!confirm('Diesen Eintrag löschen?'))return;state=await api(`items/${editing.kind}/${editing.row.id}`,{method:'DELETE',body:{version:editing.row.version}});$('#editor').close();render();}else if(b.dataset.view){const r=state.files.find(r=>r.id===b.dataset.view);$('#preview').innerHTML=r.type==='application/pdf'?`<iframe title="${esc(r.name)}" src="/camper/api/files/${r.id}"></iframe><a target="_blank" rel="noopener" href="/camper/api/files/${r.id}">PDF separat öffnen</a>`:`<img alt="${esc(r.name)}" src="/camper/api/files/${r.id}">`;$('#viewer').showModal();}else if(b.id==='close-viewer'){$('#viewer').close();$('#preview').innerHTML='';}else if(b.dataset.user){await api('users/'+b.dataset.user,{method:'PATCH',body:{disabled:b.dataset.disabled==='true'}});await load();}else if(b.id==='logout'){await api('logout',{method:'POST'});location.reload();}}catch(err){message(err.message,true);}});
- $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='file'||kind==='import-attachment'){if(kind==='file')state=await api('files/'+row.id,{method:'PATCH',body:{...b,version:row.version||1}});else{const at=editing.attachment;state=await api('mailbox/messages/'+encodeURIComponent(at.messageId)+'/attachments/'+encodeURIComponent(at.attachmentId)+'/import',{method:'POST',body:b});}$('#editor').close();render();message('Anlage abgelegt unter '+categoryLabels[b.category]+'.');return;}if(kind==='send'){await sendComposer(e.target,b);return;}if(kind==='user'){await api('users',{method:'POST',body:b});users=await api('users');}else if(kind==='budget')state=await api('budget',{method:'PUT',body:{egon:Number(b.egon),elio:Number(b.elio),revision:state.revision}});else if(kind.startsWith('upload')){
+ document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.hasAttribute('data-drive-prepare')){b.disabled=true;try{message('OneDrive-Projektordner wird vorbereitet …');await api('onedrive/prepare',{method:'POST',body:{}});await loadDrive();render();message('Projektordner Camperwerkstatt mit Egon, Elio und Beide Camper ist vorbereitet.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-drive-refresh')){await loadDrive();render();}else if(b.hasAttribute('data-drive-connect')){await connectMicrosoft(true);}else if(b.dataset.previewAdd){const input=$('#preview-upload');input.dataset.fileId=b.dataset.previewAdd;input.click();}else if(b.hasAttribute('data-preview-attachment')){const att=cloudDetail.attachments[Number(b.dataset.previewAttachment)],url=attachmentUrl(cloudDetail.id,att.id);if(!/\.(pdf|png|jpe?g)$/i.test(att.name)){message('Diesen Dateityp bitte über Öffnen / herunterladen öffnen.');return;}$('#preview').innerHTML='<button data-back-mail>Zurück zur Mail</button><h2>'+esc(att.name)+'</h2>'+(/\.pdf$/i.test(att.name)?'<iframe title="Anhang" src="'+url+'"></iframe>':'<img alt="'+esc(att.name)+'" src="'+url+'">');}else if(b.hasAttribute('data-back-mail')){$('#viewer').close();await openCloudMail(cloudDetail.id);}else if(b.hasAttribute('data-import-attachment')){const att=cloudDetail.attachments[Number(b.dataset.importAttachment)];organizeFile(att,{messageId:cloudDetail.id,attachmentId:att.id});}else if(b.dataset.organizeFile){organizeFile(state.files.find(f=>f.id===b.dataset.organizeFile));}else if(b.hasAttribute('data-compose')){openCompose();}else if(b.hasAttribute('data-reply')){openCompose(cloudDetail);}else if(b.hasAttribute('data-ms-connect')){await connectMicrosoft();}else if(b.dataset.mailFolder){mailFolder=b.dataset.mailFolder;await loadMailbox();}else if(b.hasAttribute('data-mail-refresh')){await loadMailbox();}else if(b.dataset.cloudmail){await openCloudMail(b.dataset.cloudmail);}else if(b.dataset.page){page=b.dataset.page;render();if(page==='Mails')await loadMailbox();}else if(b.dataset.fromIdea){const idea=state.ideas.find(r=>r.id===b.dataset.fromIdea);if(!idea)throw Error('Idee fehlt.');openEditor(b.dataset.target,{title:idea.title,vehicle:idea.vehicle,notes:idea.notes+'\n'+(idea.url||''),sourceIdea:idea.id},'idea');}else if(b.dataset.purchaseUpload){pendingFiles=[];uploadPurchase=b.dataset.purchaseUpload;openEditor('upload');}else if(b.hasAttribute('data-history')){showHistory(b.dataset.history,b.dataset.kind);}else if(b.hasAttribute('data-bank-refresh')){await loadBank();render();}else if(b.dataset.ledgerEdit||b.dataset.ledgerDelete){
+ const manual=b.dataset.origin==='manual', id=b.dataset.ledgerEdit||b.dataset.ledgerDelete;
+ const row=(manual?state.costs:bank.rows).find(r=>r.id===id);
+ if(!row)throw Error('Buchung wurde inzwischen geändert. Bitte aktualisieren.');
+ if(b.dataset.ledgerDelete){b.disabled=true;try{await deleteLedgerRow(row,manual);}finally{b.disabled=false;}}
+ else if(manual)openEditor('cash-entry',row);
+ else openBankEditor(row);
+ }else if(b.dataset.action){pendingFiles=[];uploadPurchase='';openEditor(b.dataset.action);}else if(b.dataset.copy){const source=state[b.dataset.kind||'tasks'].find(r=>r.id===b.dataset.copy);if(!source)throw Error('Aufgabe nicht mehr vorhanden. Bitte neu laden.');openEditor(b.dataset.kind||'tasks',source,true);}else if(b.dataset.edit)openEditor(b.dataset.edit,state[b.dataset.edit==='cash-entry'?'costs':b.dataset.edit].find(r=>r.id===b.dataset.id));else if(b.dataset.vehicle){vehicle=b.dataset.vehicle;$('#vehicle').value=vehicle;page='Aufgaben';render();}else if(b.hasAttribute('data-close'))$('#editor').close();else if(b.hasAttribute('data-delete')){if(!confirm('Diesen Eintrag löschen?'))return;state=await api(`items/${editing.kind}/${editing.row.id}`,{method:'DELETE',body:{version:editing.row.version}});$('#editor').close();render();}else if(b.dataset.view){const r=state.files.find(r=>r.id===b.dataset.view);$('#preview').innerHTML=r.type==='application/pdf'?`<iframe title="${esc(r.name)}" src="/camper/api/files/${r.id}"></iframe><a target="_blank" rel="noopener" href="/camper/api/files/${r.id}">PDF separat öffnen</a>`:`<img alt="${esc(r.name)}" src="/camper/api/files/${r.id}">`;$('#viewer').showModal();}else if(b.id==='close-viewer'){$('#viewer').close();$('#preview').innerHTML='';}else if(b.dataset.user){await api('users/'+b.dataset.user,{method:'PATCH',body:{disabled:b.dataset.disabled==='true'}});await load();}else if(b.id==='logout'){await api('logout',{method:'POST'});location.reload();}}catch(err){message(err.message,true);}});
+ $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='file'||kind==='import-attachment'){if(kind==='file')state=await api('files/'+row.id,{method:'PATCH',body:{...b,version:row.version||1}});else{const at=editing.attachment;state=await api('mailbox/messages/'+encodeURIComponent(at.messageId)+'/attachments/'+encodeURIComponent(at.attachmentId)+'/import',{method:'POST',body:b});}$('#editor').close();render();message('Anlage abgelegt unter '+categoryLabels[b.category]+'.');return;}if(kind==='send'){await sendComposer(e.target,b);return;}if(kind==='bank-row'){
+ const body={previous:row,fileId:b.fileId,prepaymentId:b.prepaymentId};
+ if(Number(row.amount)>0)body.payer=b.payer;else body.egonPercent=Number(b.egonPercent);
+ bank=await api('man-tge/rows/'+encodeURIComponent(row.id),{method:'PATCH',body});
+ }else if(kind==='user'){await api('users',{method:'POST',body:b});users=await api('users');}else if(kind==='budget')state=await api('budget',{method:'PUT',body:{egon:Number(b.egon),elio:Number(b.elio),revision:state.revision}});else if(kind.startsWith('upload')){
 const files=pendingFiles.length?pendingFiles.slice():Array.from(e.target.elements.file.files);
 if(!files.length)throw Error('Bitte Dateien auswählen.');
 const invalid=files.find(f=>f.size>250*1024**3||!(kind==='upload-mail'?/\.eml$/i:kind==='upload-idea'?/\.(jpg|jpeg|png|webp|pdf|mp4|webm|mov|zip)$/i:/\.(jpg|jpeg|png|webp|pdf|skp|zip)$/i).test(f.name));
@@ -214,7 +275,7 @@ state=await api('files?'+q,{method:'POST',raw:true,headers:{'Content-Type':'appl
 await attachAutoPreview(file,state.files.at(-1));
 pendingFiles.shift();count++;}
 uploadPurchase='';
-}else{if(['tasks','decisions'].includes(kind)){b.types=new FormData(e.target).getAll('types');if(!b.types.length)throw Error('Mindestens eine Eintragsart auswählen.');}if(b.amount)b.amount=Number(b.amount);if(row)b.version=row.version;state=await api('items/'+kind+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body:b});}$('#editor').close();render();message('Gespeichert.');}catch(err){message(err.message,true);if(err.message.includes('inzwischen'))await load();}finally{busy=false;submit.disabled=false;submit.textContent=submitLabel;e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
+}else{if(['tasks','decisions'].includes(kind)){b.types=new FormData(e.target).getAll('types');if(!b.types.length)throw Error('Mindestens eine Eintragsart auswählen.');}if(b.amount)b.amount=Number(b.amount);if(row)b.version=row.version;state=await api('items/'+kind+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body:b});}$('#editor').close();render();message('Gespeichert.');}catch(err){message(err.message,true);if(err.message.includes('inzwischen')){if(kind==='bank-row')await loadBank();await load();}}finally{busy=false;submit.disabled=false;submit.textContent=submitLabel;e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
  $('#editor').addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  async function boot(){try{actor=await api('me');$('#login').hidden=true;$('#app').hidden=false;$('#account').innerHTML=esc(actor.name)+(actor.admin?'':' <button id="logout">Abmelden</button>');await load();resolveLink();loadDrive().then(()=>{if(['Pläne & Dateien','Ideen & Inspiration'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});loadBank().then(()=>{if(['Start','Budget & Einkauf'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});}catch(err){$('#login').hidden=false;$('#app').hidden=true;message('Bitte mit deinem Camper-Zugang anmelden.');}}
 
