@@ -150,7 +150,8 @@
    <div class="camper-payment"><img width="280" height="280" alt="SEPA-Zahlungs-QR für den offenen Betrag" src="${esc(q.image)}">
    <dl><dt>Empfänger</dt><dd>${esc(q.payee)}</dd><dt>IBAN</dt><dd>${esc(q.iban)}</dd>
    <dt>Zu zahlen</dt><dd><strong>${money(q.due/100)}</strong></dd><dt>Zahlungsreferenz</dt><dd>${esc(q.reference)}</dd></dl></div>
-   <p>Mit der Banking-App scannen und die Zahlungsdaten prüfen.</p></section></div>`;
+   <p>Mit einer Banking-App scannen, die SEPA-Zahlungs-QRs unterstützt.</p>
+   ${['application/pdf','image/jpeg'].includes(file.type)?`<p><a href="/camper/api/files/${encodeURIComponent(file.id)}?download=1">Original für Revolut herunterladen</a><br><small>In Revolut Business unter „Überweisungen“ → „Rechnungen bezahlen“ hochladen.</small></p>`:''}</section></div>`;
   $('#viewer').showModal();loadOriginal($('#preview [data-original]'),file);
  }
  function heading(title,action,button){return `<div class="heading"><h2>${title}</h2>${button?`<button class="primary" data-action="${action}">${button}</button>`:''}</div>`;}

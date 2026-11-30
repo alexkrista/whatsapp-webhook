@@ -53,3 +53,24 @@ test('renders each selected page of the original invoice at readable resolution'
  assert.equal(first.pages,2);assert.equal(second.page,2);assert.notEqual(first.image,second.image);
  const img=await require('sharp')(Buffer.from(second.image.split(',')[1],'base64')).metadata();assert.ok(img.width>1000&&img.width>img.height);
 });
+
+test('a separately drawn footer column cannot supply a field label as the payment recipient', async () => {
+  const {PDFDocument, StandardFonts} = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([600, 680]);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const put = (str, x, y) => page.drawText(str, {x, y, size: 17, font});
+  const headings = ['Versandservice GmbH', 'AUFTRAG AU842718', 'Gesamtbetrag 320,24 EUR'];
+  headings.forEach((line, i) => put(line, 32, 620 - i * 40));
+  const labels = ['IBAN:', 'BIC:', 'Empf.:', 'USt-ID:'];
+  const values = ['AT61 1904 3002 3457 3201', 'BKAUATWW', 'Maria Muster', 'ATU12345678'];
+  labels.forEach((line, i) => put(line, 110, 220 - i * 32));
+  values.forEach((line, i) => put(line, 210, 220 - i * 32));
+  const native = paymentText([...headings, ...labels, ...values].join('\n'));
+  assert.equal(native.terms.payee, '');
+  const result = await readInvoice(Buffer.from(await doc.save()), 'application/pdf');
+  assert.equal(result.ready, true, result.issues.join(' / '));
+  assert.equal(result.terms.payee, 'Maria Muster');
+  assert.equal(result.terms.totalMinor, 32024);
+  assert.equal(result.terms.reference, 'AU842718');
+});

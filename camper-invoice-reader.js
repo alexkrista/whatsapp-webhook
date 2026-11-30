@@ -23,6 +23,12 @@ function ibans(lines) {
   }
   return unique(found);
 }
+function possibleAccountName(value) {
+  return value.length >= 2 && value.length <= 70 && /\p{L}/u.test(value)
+    && !/^(?:USt[ .-]?Id|UID|IBAN|BIC|SWIFT|Web|Internet|Telefon|Fax|Bankverbindung|E-?Mail|Steuer[ -]?Nr)\s*[:.]/i.test(value)
+    && !/^(?:https?:\/\/|www\.|[A-Z]{2}\s*\d{2}[\d\s-]+$)/i.test(value)
+    && !value.endsWith(':');
+}
 function paymentText(text) {
   const lines=text.normalize('NFKC').replace(/\u00ad/g,'').split(/\r?\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
   const result={},issues=[];
@@ -53,13 +59,14 @@ function paymentText(text) {
     else issues.push('Der Zahlbetrag übersteigt den Rechnungsbetrag.');
   }
   if(!gross.length&&due.length&&/(?:geleistete|abzüglich|abzgl\.).{0,30}(?:Zahlung|Anzahlung|Vorauszahlung|Vorkasse)/i.test(text))issues.push('Eine Anzahlung ist abgezogen. Bitte den ursprünglichen Rechnungsbetrag prüfen.');
-  const bankPayees=unique(labelled(/(?:^|\s)(?:Empf\.|Zahlungsempf\.|Kontoinh\.|Kontoinhaber(?:in)?|Zahlungsempfänger(?:in)?)\s*:\s*/i)
-    .map(s=>s.split(/\s+(?:IBAN|BIC|Seite|USt[ .-]?Id|Tel\.|Fax|Bankverbindung)\b/i)[0].trim()).filter(s=>s.length>=2&&s.length<=70));
+  const bankLabel=/(?:^|\s)(?:Empf\.|Zahlungsempf\.|Kontoinh\.|Kontoinhaber(?:in)?|Zahlungsempfänger(?:in)?)\s*:\s*/i;
+  const bankPayees=unique(labelled(bankLabel)
+    .map(s=>s.split(/\s+(?:IBAN|BIC|Seite|USt[ .-]?Id|Tel\.|Fax|Bankverbindung)\b/i)[0].trim()).filter(possibleAccountName));
   const payees=unique(labelled(/^(?:(?:Zahlungs?empfänger(?:in)?|Empfänger(?:in)?|Kontoinhaber(?:in)?|Begünstigte[rn]?|Beneficiary|Account holder|Lieferant)\s*[:|]|(?:Zahlungsempfänger|Kontoinhaber)\s+)/i)
-    .map(s=>s.split(/\s+(?:IBAN|BIC|Bankverbindung)\b/i)[0]).filter(s=>s.length>=2&&s.length<=70));
+    .map(s=>s.split(/\s+(?:IBAN|BIC|Bankverbindung)\b/i)[0].trim()).filter(possibleAccountName));
   const candidates=unique(lines.slice(0,12).filter(s=>legalName.test(s)&&s.length<=70&&!/\b(?:IBAN|BIC|UID|Bank|Kunde|Rechnung an|Empfängeradresse|Farben[- ]Krista)\b/i.test(s))
     .map(s=>s.split(/\s+[·|•]\s+|\s+–\s+/)[0].trim()));
-  result.payee=bankPayees.length?single(bankPayees):single(payees)||(payees.length===0?single(candidates):'');
+  result.payee=lines.some(line=>bankLabel.test(line))?single(bankPayees):single(payees)||(payees.length===0?single(candidates):'');
   const refs=labelled(/\b(?:Zahlungsreferenz|Verwendungszweck|Zahlungszweck|payment reference)\s*[:#]?\s*/i)
     .filter(s=>s.length<=140&&/[\d]/.test(s)&&!/(?:bitte|angeben|verwenden|anführen|IBAN|BIC)/i.test(s));
   const numbers=labelled(/\b(?:Vorkasse(?:rechnung)?|Pro.?forma(?:rechnung)?|Rechnung|Auftrag)(?:s)?[\s.\-]*(?:Nr\.?|Nummer|No\.?)\s*[:#]?\s*|\binvoice\s*(?:no\.?|number|#)\s*[:#]?\s*/i)
@@ -151,7 +158,10 @@ async function readInvoice(bytes,type) {
     for(const [key,label] of Object.entries({iban:'IBAN',payee:'Empfänger',reference:'Referenz',totalMinor:'Rechnungsbetrag',payableMinor:'Zahlbetrag',bic:'BIC'})){
       const a=first.terms[key],b=scanned.terms[key];
       const normalize=v=>String(v).trim().replace(/\s+/g,' ').toUpperCase();
-      if(a&&b&&normalize(a)!==normalize(b))issues.push(label+' in PDF-Text und Bild bitte vergleichen.');
+      if(a&&b&&normalize(a)!==normalize(b)){
+        issues.push(label+' in PDF-Text und Bild bitte vergleichen.');
+        merged[key]=typeof a==='number'?0:'';
+      }
       if(!a&&b)merged[key]=b;
     }
     return checked({terms:merged,issues,foreignCurrency:first.foreignCurrency||scanned.foreignCurrency},null);
