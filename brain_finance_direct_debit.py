@@ -286,10 +286,16 @@ def install(ns):
         rows = []
         try:
             candidates = store.kristine(False)
+            bank_overlay = ns.get("bank_supplier_overlay")
+            if callable(bank_overlay):
+                candidates = bank_overlay(candidates, True)
         except Exception:
             candidates = []
         for item in candidates:
             if norm_method(item.get("paymentMethod")) != "direct_debit":
+                continue
+            if norm_status(item.get("paymentStatus")) == "paid":
+                rows.append(dict(item))
                 continue
             row = dict(item)
             row["expectedDebitDate"] = row.get("dueDate") or row.get("invoiceDate") or ""
@@ -373,7 +379,7 @@ def install(ns):
                     key = (str(row.get("source") or ""), str(row.get("id") or ""))
                     if key != ("", ""):
                         merged[key] = row
-                rows = list(merged.values())
+                rows = [row for row in merged.values() if norm_status(row.get("paymentStatus")) != "paid"]
                 totals = {}
                 for row in rows:
                     cur = str(row.get("currency") or "EUR")
