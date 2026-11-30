@@ -20,6 +20,8 @@ import pymupdf
 import pyodbc
 from waitress import serve
 
+BRAIN_VERSION = "0.14.105"
+
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("KRISTINE_INCOMING_MAX_MB", "40")) * 1024 * 1024
 
@@ -8106,7 +8108,7 @@ def status():
     return jsonify({
         "ok": True,
         "connector": "kristine-archive",
-        "version": "0.14.103",
+        "version": BRAIN_VERSION,
         "pdfIndex": str(DB),
         "pdfIndexExists": DB.exists(),
         "jobCreateReady": bool(KRISTINE_ADMIN_TOKEN),
@@ -9467,7 +9469,7 @@ if __name__ == "__main__":
     print("Status : http://127.0.0.1:5051/status")
     print("Suche  : http://127.0.0.1:5051/search?q=6844%20Fusonic")
     print("Schema : http://127.0.0.1:5051/schema-hints")
-    print("Version: 0.14.103 - Rechnungstext direkt unter Empfaengeradresse")
+    print(f"Version: {BRAIN_VERSION} - MAN-TGE-Kassenbuch")
     print(f"Handy  : http://{TAILSCALE_IP}:5051/status")
     print("Schema-Index rebuild: http://127.0.0.1:5051/schema-index/rebuild")
     print("Schema-Index status : http://127.0.0.1:5051/schema-index/status")
