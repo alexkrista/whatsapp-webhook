@@ -42,7 +42,39 @@ class FinanceStore:
         c.execute("CREATE TABLE IF NOT EXISTS brain_supplier_pending_payments(id INTEGER PRIMARY KEY AUTOINCREMENT,source TEXT NOT NULL,source_id TEXT NOT NULL,batch_ref TEXT NOT NULL,amount REAL NOT NULL,remaining REAL NOT NULL,currency TEXT NOT NULL DEFAULT 'EUR',status TEXT NOT NULL DEFAULT 'submitted',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(source,source_id,batch_ref))")
         c.execute("CREATE INDEX IF NOT EXISTS idx_brain_supplier_pending ON brain_supplier_pending_payments(source,source_id,status)")
         c.execute("CREATE TABLE IF NOT EXISTS brain_sepa_batches(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT NOT NULL,filename TEXT NOT NULL,transaction_count INTEGER NOT NULL,total_amount REAL NOT NULL,currency TEXT NOT NULL DEFAULT 'EUR',summary TEXT NOT NULL DEFAULT '',items_json TEXT NOT NULL DEFAULT '[]',xml_text TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS brain_supplier_credit_links(credit_id TEXT PRIMARY KEY,invoice_id TEXT NOT NULL UNIQUE,credit_number TEXT NOT NULL,amount_cents INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
         c.commit(); return c
+    def credit_overlay(self, rows):
+        c=self.con()
+        try:
+            links=c.execute("SELECT * FROM brain_supplier_credit_links").fetchall()
+        finally:c.close()
+        invoices={r["invoice_id"]:r for r in links}
+        credits={r["credit_id"]:r for r in links}
+        for row in rows:
+            if row.get("source")!="KRISTINE":continue
+            link=invoices.get(str(row["id"]))
+            if link:
+                value=link["amount_cents"]/100
+                remaining=max(0,round(float(row.get("openAmount",row["amount"]) if row.get("openAmount") is not None else row["amount"])-value,2))
+                row.update(creditOffset=value,creditNumber=link["credit_number"],openAmount=remaining,amount=remaining)
+                if not remaining:row.update(paymentStatus="paid",paymentState="paid")
+            elif str(row["id"]) in credits:
+                row.update(paymentStatus="paid",paymentState="paid",openAmount=0)
+        return rows
+
+    def link_supplier_credit(self, invoice, credit):
+        cents=round(-float(credit["amount"])*100)
+        c=self.con()
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            if c.execute("SELECT 1 FROM brain_supplier_pending_payments WHERE source='KRISTINE' AND source_id=? AND status='submitted' AND remaining>0",(invoice["id"],)).fetchone():
+                raise ValueError("Die Rechnung wurde bereits zur Zahlung übergeben.")
+            exists=c.execute("SELECT invoice_id,credit_id FROM brain_supplier_credit_links WHERE credit_id=? OR invoice_id=?",(credit["id"],invoice["id"])).fetchone()
+            if exists:raise ValueError("Für einen der Belege besteht bereits eine Gegenverrechnung.")
+            c.execute("INSERT INTO brain_supplier_credit_links(credit_id,invoice_id,credit_number,amount_cents) VALUES(?,?,?,?)",(credit["id"],invoice["id"],credit["invoiceNumber"],cents))
+            c.commit()
+        finally:c.close()
     def creditor_details(self):
         c=self.con()
         try:
@@ -250,6 +282,6 @@ class FinanceStore:
         for row in rows:
             row["invoiceAmount"]=round(float(row.get("amount") or 0),2)
             row.update(details.get((str(row.get("source") or ""),str(row.get("id") or "")),{"dunningLevel":0,"feesAmount":0.0,"creditorNote":"","creditorUpdatedBy":"","creditorUpdatedAt":""}))
-        rows=self.allocation_overlay(rows)
+        rows=self.credit_overlay(self.allocation_overlay(rows))
         if not include_resolved:rows=[x for x in rows if norm_status(x.get('paymentStatus'))!='paid' and float(x.get('amount') or 0)>.005]
         rows.sort(key=lambda x:(str(x.get("dueDate") or x.get("invoiceDate") or ""),str(x.get("supplier") or "").lower(),float(x.get("amount") or 0))); return rows
