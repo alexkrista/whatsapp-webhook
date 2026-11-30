@@ -84,6 +84,28 @@ test('invoice upload terms and QR through authenticated HTTP, including partial 
   await store.update(s=>s.costs.push({status:'bezahlt',amount:700,fileId:file.id,vehicle:'both',title:'Restzahlung'}));
   const paid=await fetch(url+'/payment-qr',{headers});
   assert.equal(paid.status,400);assert.match((await paid.json()).error,/Restbetrag/);
+  const receiptAction=(endpoint,method,values)=>fetch(endpoint,{method,headers,body:JSON.stringify(values)});
+  const latest=(await store.read()).files.find(f=>f.id===file.id);
+  const linked=await receiptAction(url+'/trash','POST',{version:latest.version,restore:false});
+  assert.equal(linked.status,400);assert.match((await linked.json()).error,/zugeordnet/);
+  const copy=await fetch(fileurl+'?vehicle=elio&category=vorkasse&name=Test.pdf',{method:'POST',headers:{...headers,'Content-Type':'application/octet-stream'},body:Buffer.from('%PDF-1.4\n%%EOF')});
+  const duplicate=(await copy.json()).files.find(f=>f.id!==file.id);
+  const endpoint=fileurl+'/'+duplicate.id;
+  const assigned=await receiptAction(endpoint+'/supplier','PUT',{version:duplicate.version,supplier:'Muster Ausbau'});
+  assert.equal(assigned.status,200);
+  const tagged=(await assigned.json()).files.find(f=>f.id===duplicate.id);
+  assert.equal(tagged.supplier,'Muster Ausbau');
+  assert.equal((await receiptAction(endpoint+'/trash','POST',{version:duplicate.version,restore:false})).status,409);
+  const archived=await receiptAction(endpoint+'/trash','POST',{version:tagged.version,restore:false});
+  const removed=await archived.json(); assert.equal(archived.status,200);
+  assert.deepEqual(removed.files.map(f=>f.id),[file.id]);
+  const trash=removed.receiptTrash[0];assert.equal(trash.id,duplicate.id);
+  const restored=await receiptAction(endpoint+'/trash','POST',{version:trash.version,restore:true});
+  assert.equal(restored.status,200);
+  const recovered=(await restored.json()).files.find(f=>f.id===duplicate.id);
+  assert.equal(recovered.category,'vorkasse');assert.equal(recovered.supplier,'Muster Ausbau');
+  assert.equal((await fetch(endpoint,{headers})).status,200);
+
  }finally{
   await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
   await fs.rm(root,{recursive:true,force:true});
