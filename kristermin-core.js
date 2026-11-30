@@ -141,6 +141,22 @@ function createStore({ file, config = {}, now = () => Date.now() } = {}) {
     },
     async get(id) { return publicAppointment(find(await read(),id)); },
     async credentials(id) { const a=find(await read(),id); return {number:a.number,password:unseal(a.credentialEnvelope)}; },
+    async getMessageSnapshot(id) {
+      const j=(await read()).jobs.find(x=>x.id===id);
+      if(!j)throw error('Nachricht nicht gefunden',404);
+      return j.messageEnvelope?JSON.parse(unseal(j.messageEnvelope)):null;
+    },
+    async saveMessageSnapshot(id,message,leaseToken) {
+      return transact(state=>{
+        const j=state.jobs.find(x=>x.id===id);
+        if(!j||j.status!=='processing'||j.leaseToken!==leaseToken||find(state,j.appointmentId).revision!==j.revision)throw error('Nachrichtenauftrag nicht mehr gültig',409);
+        if(!j.messageEnvelope){
+          if(typeof message?.subject!=='string'||typeof message?.text!=='string'||message.subject.length>300||message.text.length>20000)throw error('Ungültiger Nachrichtentext',400);
+          j.messageEnvelope=seal(JSON.stringify({subject:message.subject,text:message.text}));
+        }
+        return JSON.parse(unseal(j.messageEnvelope));
+      });
+    },
     async list() { return (await read()).appointments.map(publicAppointment); },
     async notificationStatus() { return (await read()).jobs.map(({id,appointmentId,kind,channel,status,lastError,attempts,dueAt})=>({id,appointmentId,kind,channel,status,lastError,attempts,dueAt})); },
     async availableSlots({serviceId,from,to,excludeId,limit=12}) {

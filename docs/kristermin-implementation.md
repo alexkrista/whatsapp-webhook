@@ -26,6 +26,14 @@ Implementierte Anbindungen und verbleibende Betriebsprüfungen:
 
 Der geschützte Endpunkt `/admin/api/kristermin/readiness` zeigt Build `KRISTERMIN-20261130.1` und prüft die echte Outlook-Leseverbindung. Erst nach erfolgreichem Deployment und Laufzeitprüfung live melden. Brain-PC-Dienste werden nicht verändert oder neu gestartet.
 
+## Bearbeitbare Nachrichten und Website
+
+In der Terminverwaltung stehen E-Mail- und WhatsApp-Text sowie E-Mail-Betreff pro Anlass und Empfänger zur Verfügung. Eine Vorschau verwendet ausschließlich Beispieldaten. Speicherung erfolgt mit Versionsprüfung; Änderungen aus einem anderen Browser werden nicht überschrieben. Notwendige Termindaten und Portalzugang werden automatisch ergänzt. Bereits begonnene Nachrichten behalten einen verschlüsselten Textstand für sichere Wiederholungen. Die lokale WhatsApp-Bearbeitung erteilt keine Meta-Freigabe und aktiviert keinen Versand ohne genehmigte Vorlage.
+
+Robert von Ausgefuchst pflegt die externe Website. Buchungsbutton: `https://protokoll.krista.at/termin`. Kundenportal: `https://protokoll.krista.at/kundenportal/termin`. Die Website selbst wird nicht aus diesem Repository veröffentlicht; die Einbindung muss Robert vornehmen.
+
+Die vorhandenen CI-Fehler in Office time classification und Collection source completeness wurden am 30.11.2026 auf unverändertem main `10a295e54d61a68c30de3d2ac7f0ebb1e3d4a4a1` reproduziert: identischer 409/200-Konflikt bei released-time-separation und identische zehn Collection-Fehler. Diese Bestandsfehler werden hier nicht mitgeändert.
+
 ## Adaptervertrag
 
 `registerKristermin(app, options)` akzeptiert `dataDir`, `publicBaseUrl`, `requireAdmin`, `config`, `calendar`, `sendJob` und `startWorker`.

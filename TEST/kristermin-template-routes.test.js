@@ -1,0 +1,27 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const express=require('express');
+const {registerKristermin}=require('../kristermin-routes');
+test('template routes require admin and origin, reject lost updates and preview only demo data',async t=>{
+ const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'kt-template-http-'));
+ const app=express();app.use(express.json());
+ const controller=registerKristermin(app,{dataDir,publicBaseUrl:'https://protokoll.krista.at',requireAdmin:(req,res)=>{if(req.headers['x-test-admin']==='yes')return true;res.status(403).json({ok:false});return false;}});
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
+ t.after(async()=>{controller.close();await new Promise(resolve=>server.close(resolve));await fs.rm(dataDir,{recursive:true,force:true});});
+ const base='http://127.0.0.1:'+server.address().port+'/admin/api/kristermin/templates';
+ const request=async(suffix='',body,headers={})=>{const r=await fetch(base+suffix,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...headers},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json()};};
+ assert.equal((await request()).status,403);
+ const headers={'x-test-admin':'yes',Origin:'https://protokoll.krista.at'};
+ const initial=(await request('',undefined,headers)).data;
+ assert.equal(initial.ok,true);assert.equal(initial.whatsappReady,false);
+ const original=initial.templates[0],input={...original,revision:initial.revision,email:'Ein neuer Testtext',whatsapp:'Kurzer Testtext'};
+ assert.equal((await request('',input)).status,403);
+ assert.equal((await request('',input,{...headers,Origin:'https://evil.invalid'})).status,403);
+ const saved=await request('',input,headers);assert.equal(saved.status,200);
+ assert.equal(saved.data.templates.find(x=>x.key===original.key).email,input.email);
+ assert.equal((await request('',input,headers)).status,409);
+ const preview=await request('/preview',input,headers);assert.equal(preview.status,200);assert.match(preview.data.preview.email,/Ein neuer Testtext/);assert.match(preview.data.preview.whatsapp,/Kurzer Testtext/);
+ assert.equal((await request('',undefined,headers)).data.revision,saved.data.revision,'preview must not save');
+});

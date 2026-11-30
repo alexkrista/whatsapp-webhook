@@ -10,6 +10,23 @@ const weeklyAvailability=Object.fromEntries(['Mon','Tue','Wed','Thu','Fri'].map(
 const config={enabled:true,credentialKey:'test-key-not-for-production',weeklyAvailability,getExternalBusy:async()=>[]};
 const input={serviceId:'showroom',start:'2026-12-02T10:00:00Z',customer:{name:'Test Kunde',email:'customer@example.test',whatsapp:'+431234567'},provider:{email:'provider@example.test',whatsapp:'+437654321'}};
 
+test('message snapshots are encrypted, immutable across retries and reject stale leases',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'kristermin-message-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'appointments.json');let clock=base;const store=createStore({file,config,now:()=>clock});
+ const created=await store.createAppointment(input);const job=(await store.dueJobs())[0];
+ const original={subject:'Privater Betreff',text:'Passwort: '+created.password};
+ assert.equal(await store.getMessageSnapshot(job.id),null);
+ await assert.rejects(store.saveMessageSnapshot(job.id,original,'wrong'),e=>e.status===409);
+ assert.deepEqual(await store.saveMessageSnapshot(job.id,original,job.leaseToken),original);
+ assert.deepEqual(await store.saveMessageSnapshot(job.id,{subject:'Geändert',text:'Neuer Text'},job.leaseToken),original);
+ const raw=await fs.readFile(file,'utf8');assert.ok(!raw.includes(created.password));assert.ok(!raw.includes(original.subject));
+ const restarted=createStore({file,config,now:()=>clock});assert.deepEqual(await restarted.getMessageSnapshot(job.id),original);
+ clock+=300001;const retry=(await restarted.dueJobs()).find(j=>j.id===job.id);
+ await assert.rejects(restarted.saveMessageSnapshot(job.id,original,job.leaseToken),e=>e.status===409);
+ assert.deepEqual(await restarted.saveMessageSnapshot(job.id,{subject:'Neu',text:'Neu'},retry.leaseToken),original);
+ await restarted.cancel(created.appointment.id);await assert.rejects(restarted.saveMessageSnapshot(job.id,original,retry.leaseToken),e=>e.status===409);
+});
+
 test('external import is idempotent and preserves access, uploads and accepted cancellation',async()=>{
  const store=createStore({config,now:()=>base}),external={...input,externalId:'external-1'};
  const a=await store.syncExternal(external),credentials=await store.credentials(a.id);

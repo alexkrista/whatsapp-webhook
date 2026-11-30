@@ -11,6 +11,7 @@ const same = (a,b) => typeof a==='string' && typeof b==='string' && a.length>0 &
 
 function registerKristermin(app, options) {
   const root=path.join(options.dataDir,'_system','kristermin');
+  const templates=options.templates || require('./kristermin-templates').createTemplateStore({file:path.join(root,'templates.json')});
   const store=options.store || createStore({file:path.join(root,'appointments.json'),config:{...options.config,getExternalBusy:options.calendar?.busy},now:options.now});
   const now=options.now || Date.now;
   options.calendar?.bind?.(store);
@@ -132,6 +133,20 @@ function registerKristermin(app, options) {
     res.json({ok:true,appointment:await view(s.id)});
   }));
   const admin='/admin/api/kristermin';
+  app.get(admin+'/templates',wrap(async(req,res)=>{
+    if(!options.requireAdmin(req,res))return;
+    res.json({ok:true,...await templates.list(),whatsappReady:options.config?.channels?.whatsapp===true});
+  }));
+  app.post(admin+'/templates',wrap(async(req,res)=>{
+    if(!options.requireAdmin(req,res))return;
+    checkOrigin(req);
+    res.json({ok:true,...await templates.save(req.body||{}),whatsappReady:options.config?.channels?.whatsapp===true});
+  }));
+  app.post(admin+'/templates/preview',wrap(async(req,res)=>{
+    if(!options.requireAdmin(req,res))return;
+    checkOrigin(req);
+    res.json({ok:true,preview:await templates.preview(req.body||{})});
+  }));
   app.get(admin+'/readiness',wrap(async(req,res)=>{
     if(!options.requireAdmin(req,res))return;
     const result=await options.checkCalendar?.();
@@ -165,7 +180,7 @@ function registerKristermin(app, options) {
           if(current.revision!==job.revision)continue;
           if(job.kind==='documents'&&(current.noDocuments||current.documents?.length))continue;
           if(['documents','reminder'].includes(job.kind)&&(current.status!=='confirmed'||Date.parse(current.start)<=now()))continue;
-          await options.sendJob(job,{store,slots});
+          await options.sendJob(job,{store,slots,templates});
           await store.completeJob(job.id,job.leaseToken);
         }catch(e){if(e.status!==409){const fail=e.retryable===false&&store.reviewJob?store.reviewJob:store.failJob;await fail(job.id,e.retryable===false?'Versandausgang unklar – bitte prüfen':'Versand fehlgeschlagen',job.leaseToken).catch(error=>{if(error.status!==409)throw error;});}}
       }
