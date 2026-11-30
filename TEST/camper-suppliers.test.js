@@ -1,0 +1,31 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),express=require('express');
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const {createStore}=require('../camper-project');
+const {initializeSuppliers,registerSupplierRoutes}=require('../camper-suppliers');
+
+test('existing receipt suppliers survive adoption, bulk assignment and removal keep ledger links',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'camper-directory-')),store=createStore(dir,initializeSuppliers);
+ const seed={revision:8,purchases:[{id:'p',supplier:'Alt GmbH'}],files:[{id:'a',category:'rechnung',version:1,purchaseId:'p'},{id:'b',category:'vorkasse',version:2,supplier:'NEU AG'}],costs:[{id:'x',fileId:'a',amount:12}]};
+ await fs.writeFile(path.join(dir,'project.json'),JSON.stringify(seed));assert.deepEqual((await store.read()).suppliers,['NEU AG','Alt GmbH']);
+ const app=express();app.use(express.json());registerSupplierRoutes(app,{store,wrap:fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next)});
+ app.use((e,req,res,next)=>res.status(e.status||400).json({error:e.message}));
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ t.after(async()=>{await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});});
+ const send=(method,url,body)=>fetch('http://127.0.0.1:'+server.address().port+'/api/'+url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const apply=(name,receipts,create=false)=>send('PUT','suppliers/receipts',{name,receipts,create});
+ assert.equal((await send('POST','suppliers',{name:'  Neu   AG '})).status,200);
+ assert.equal((await send('POST','suppliers',{name:'Weitere Firma'})).status,200);
+ const before=await store.read();assert.equal(before.suppliers.length,3);
+ assert.equal((await apply('Testfirma',[{id:'a',version:1},{id:'b',version:1}],true)).status,409);
+ assert.deepEqual(await store.read(),before);
+ const set=await (await apply('Testfirma',[{id:'a',version:1},{id:'b',version:2}],true)).json();
+ assert.ok(set.files.every(f=>f.supplier==='Testfirma'));assert.deepEqual(set.costs,seed.costs);
+ assert.equal((await send('DELETE','suppliers',{name:'Testfirma',revision:before.revision})).status,409);
+ const moved=await (await send('DELETE','suppliers',{name:'Testfirma',replacement:'Weitere Firma',revision:set.revision})).json();
+ assert.ok(moved.files.every(f=>f.supplier==='Weitere Firma'));assert.ok(!moved.suppliers.includes('Testfirma'));
+ const cleared=await (await send('DELETE','suppliers',{name:'Weitere Firma',revision:moved.revision})).json();
+ assert.deepEqual(cleared.files.map(f=>[f.supplier,f.supplierDetached]),[['',true],['',true]]);
+ assert.deepEqual(cleared.costs,seed.costs);assert.deepEqual(cleared.purchases,seed.purchases);
+ assert.deepEqual((await createStore(dir,initializeSuppliers).read()).suppliers,['NEU AG','Alt GmbH']);
+});

@@ -17,17 +17,53 @@
  function ideaCard(r){const f=state.files.find(f=>f.id===r.fileId),url=safeLink(r.url),img=f?.type.startsWith('image/')?'/camper/api/files/'+f.id:safeLink(r.imageUrl);return '<article class="panel idea-card">'+(f?.storage==='onedrive'||f?.previewDisk?cloudPreview(f):f?.type.startsWith('video/')?'<video class="idea-image" controls preload="metadata" src="/camper/api/files/'+f.id+'"></video>':img?'<img class="idea-image" loading="lazy" referrerpolicy="no-referrer" src="'+esc(img)+'" alt="">':'<div class="idea-placeholder">💡 Inspiration</div>')+'<h3>'+esc(r.title)+'</h3>'+tags(r)+'<p>'+esc(r.topic)+'</p><p>'+esc(r.notes)+'</p><div class="actions">'+(url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">Original-Link öffnen ↗</a>':'')+(f?'<a href="/camper/api/files/'+f.id+'?download=1">Original herunterladen</a><button data-preview-add="'+f.id+'">Vorschaubild hinzufügen</button>':'')+'<button data-edit="ideas" data-id="'+r.id+'">Bearbeiten</button><button data-from-idea="'+r.id+'" data-target="tasks">Aufgabe / Entscheidung</button><button data-from-idea="'+r.id+'" data-target="purchases">Anfrage erstellen</button>'+wa(r,'ideas')+'</div></article>';}
  const supplierKey=value=>value.trim().replace(/\s+/g,' ').normalize('NFC').toLocaleLowerCase('de');
  const closedSuppliers=new Set();
+ const supplierNames=()=>[...(state.suppliers||[])].sort((a,b)=>a.localeCompare(b,'de'));
+ function assignedSupplier(file){
+  const inherited=file.supplierDetached?'':state.purchases.find(p=>p.id===file.purchaseId)?.supplier;
+  const name=file.supplier||inherited||'';
+  return (state.suppliers||[]).find(entry=>supplierKey(entry)===supplierKey(name))||'';
+ }
  function supplierSuggestions(){
-  const names=new Map();
-  for(const item of [...state.files,...state.purchases]){
-   if(item.supplier)names.set(supplierKey(item.supplier),item.supplier);
-  }
-  return '<datalist id="receipt-suppliers">'+[...names.values()].sort((a,b)=>a.localeCompare(b,'de')).map(s=>'<option value="'+esc(s)+'"></option>').join('')+'</datalist>';
+  return '<datalist id="receipt-suppliers">'+supplierNames().map(s=>'<option value="'+esc(s)+'"></option>').join('')+'</datalist>';
+ }
+ function showSupplierForm(kind,html,extra={}){
+  editing={kind,...extra};
+  $('#edit-form').innerHTML=html;
+  if(!$('#editor').open)$('#editor').showModal();
+  message('');
+ }
+ function supplierManager(){
+  const files=state.files.filter(payableFile);
+  const suppliers=supplierNames().map(name=>{
+   const count=files.filter(f=>assignedSupplier(f)===name).length;
+   return `<li><div><strong>${esc(name)}</strong><small>${count} ${count===1?'Beleg':'Belege'}</small></div><div class="actions"><button type="button" data-assign-supplier="${esc(name)}">Belege zuordnen</button><button type="button" data-remove-supplier="${esc(name)}">Löschen</button></div></li>`;
+  }).join('');
+  showSupplierForm('supplier-create',`<h2>Lieferanten verwalten</h2><label>Neuer Lieferant<input name="supplier" maxlength="160" required></label>
+   <div class="actions"><button type="submit" class="primary">Lieferant anlegen</button><button type="button" data-close>Schließen</button></div>
+   <ul class="supplier-directory">${suppliers}</ul>`);
+ }
+ function supplierBatch(files,name='',preselect=false){
+  const candidates=files.filter(f=>!name||assignedSupplier(f)!==name);
+  const boxes=candidates.map(f=>`<label class="check"><input type="checkbox" name="receiptId" value="${esc(f.id)}" ${preselect?'checked':''}><span>${esc(f.name)}<small>${esc(assignedSupplier(f)||'Lieferant noch offen')}</small></span></label>`).join('');
+  const nameField=name?`<p><strong>${esc(name)}</strong></p>`:`<label>Lieferant auswählen oder neu eingeben<input name="supplier" maxlength="160" list="receipt-suppliers" required></label>${supplierSuggestions()}`;
+  showSupplierForm('supplier-batch',`<h2>Belege gemeinsam zuordnen</h2>${nameField}
+   ${boxes?'<fieldset class="supplier-picks"><legend>Belege</legend>'+boxes+'</fieldset>':'<p>Alle Belege sind bereits zugeordnet.</p>'}
+   <div class="actions"><button type="submit" class="primary" ${boxes?'':'disabled'}>Zuordnung speichern</button><button type="button" data-close>Schließen</button></div>`,
+   {name,files:candidates,known:supplierNames()});
+ }
+ function removeSupplierDialog(name){
+  const count=state.files.filter(f=>payableFile(f)&&assignedSupplier(f)===name).length;
+  const alternatives=supplierNames().filter(s=>s!==name);
+  showSupplierForm('supplier-remove',`<h2>Lieferant löschen</h2><p><strong>${esc(name)}</strong> · ${count} ${count===1?'zugeordneter Beleg':'zugeordnete Belege'}</p>
+   ${count?`<label>Belege nach dem Löschen zuordnen<select name="replacement"><option value="">Lieferant noch offen</option>${alternatives.map(s=>'<option value="'+esc(s)+'">'+esc(s)+'</option>').join('')}</select></label>`:''}
+   <p>Alle Belege und ihre Zahlungszuordnungen bleiben erhalten.</p>
+   <div class="actions"><button type="submit" class="primary">Lieferant löschen</button><button type="button" data-supplier-manager>Abbrechen</button></div>`,
+   {name,revision:state.revision});
  }
  function editSupplier(file){
   editing={kind:'receipt-supplier',row:file};
   $('#edit-form').innerHTML=`<h2>Lieferant zuordnen</h2><p>${esc(file.name)}</p>
-   <label>Lieferant<input name="supplier" list="receipt-suppliers" maxlength="160" value="${esc(file.supplier||state.purchases.find(p=>p.id===file.purchaseId)?.supplier||'')}" autocomplete="off"></label>
+   <label>Lieferant<input name="supplier" list="receipt-suppliers" maxlength="160" value="${esc(assignedSupplier(file))}" autocomplete="off"></label>
    ${supplierSuggestions()}<div class="actions"><button type="submit" class="primary">Speichern</button><button type="button" data-close>Abbrechen</button></div>`;
   $('#editor').showModal();message('');
  }
@@ -37,7 +73,7 @@
   const {invoiceDue}=camperFinance(state,bank,vehicle);
   const groups=new Map();
   for(const f of files){
-   const name=(f.supplier||purchases.get(f.purchaseId)?.supplier||'').trim(),key=supplierKey(name);
+   const name=assignedSupplier(f),key=supplierKey(name);
    if(!groups.has(key))groups.set(key,{key,name,files:[]});
    groups.get(key).files.push(f);
   }
@@ -53,16 +89,16 @@
     <div class="actions"><button type="button" data-invoice-terms="${esc(f.id)}">Zahlungsdaten</button>
      ${!t?'<button type="button" data-read-payment="'+esc(f.id)+'">QR aus Beleg lesen</button>':''}
      ${t?.iban&&possibleAccountName(t.payee)&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div><div class="actions receipt-management">
-     <button type="button" data-receipt-supplier="${esc(f.id)}">Lieferant ändern</button>
+     <button type="button" data-receipt-supplier="${esc(f.id)}">${assignedSupplier(f)?'Lieferant ändern':'Lieferant zuordnen'}</button>
      <button type="button" data-receipt-replace="${esc(f.id)}">Datei ersetzen</button>
      <button type="button" data-receipt-trash="${esc(f.id)}">Löschen</button></div></article>`;
   }
   const list=[...groups.values()].sort((a,b)=>a.key&&b.key?a.name.localeCompare(b.name,'de'):Number(!a.key)-Number(!b.key)).map(g=>
-   `<details class="supplier-group" data-supplier-group="${esc(g.key)}" ${closedSuppliers.has(g.key)?'':'open'}><summary>${esc(g.name||'Lieferant noch offen')} <small>· ${g.files.length} ${g.files.length===1?'Beleg':'Belege'}</small></summary><div class="file-grid">${g.files.map(card).join('')}</div></details>`).join('');
+   `<details class="supplier-group" data-supplier-group="${esc(g.key)}" ${closedSuppliers.has(g.key)?'':'open'}><summary>${esc(g.name||'Lieferant noch offen')} <small>· ${g.files.length} ${g.files.length===1?'Beleg':'Belege'}</small></summary>${!g.key&&g.files.length>1?'<button type="button" data-assign-open>Belege gemeinsam zuordnen</button>':''}<div class="file-grid">${g.files.map(card).join('')}</div></details>`).join('');
   const trash=state.receiptTrash||[];
   const recovery=trash.length?`<details class="supplier-group"><summary>Papierkorb · ${trash.length}</summary>${trash.map(f=>`<div class="row">${esc(f.name)} · ${esc(categoryLabels[f.category])} <button data-receipt-restore="${esc(f.id)}">Wiederherstellen</button></div>`).join('')}</details>`:'';
 
-  return `<section class="panel"><h2>Rechnungssammlung</h2>
+  return `<section class="panel"><div class="heading"><h2>Rechnungssammlung</h2><button type="button" data-supplier-manager>Lieferanten verwalten</button></div>
    <div class="receipt-drops">
     <button type="button" id="invoice-drop" class="drop-zone" data-action="upload-invoice"><strong>Rechnung / Schlussrechnung</strong><span>Datei hineinziehen oder auswählen</span></button>
     <button type="button" id="advance-drop" class="drop-zone" data-action="upload-advance"><strong>Auftrag / Vorkasse</strong><span>Datei hineinziehen oder auswählen</span></button>
@@ -553,7 +589,15 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  async function load(){state=await api('state');if(actor.admin)users=await api('users');render();if(page==='Mails')await loadMailbox();}
  $('#login-form').onsubmit=async e=>{e.preventDefault();try{await api('login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await boot();message('');}catch(err){message(err.message,true);}};
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
- document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.receiptSupplier){
+ document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.hasAttribute('data-supplier-manager')){
+  if(!busy)supplierManager();
+ }else if(b.hasAttribute('data-assign-open')){
+  supplierBatch(rows('files').filter(f=>payableFile(f)&&!assignedSupplier(f)), '', true);
+ }else if(b.dataset.assignSupplier){
+  if(!busy)supplierBatch(state.files.filter(payableFile),b.dataset.assignSupplier);
+ }else if(b.dataset.removeSupplier){
+  if(!busy)removeSupplierDialog(b.dataset.removeSupplier);
+ }else if(b.dataset.receiptSupplier){
   editSupplier(state.files.find(f=>f.id===b.dataset.receiptSupplier));
  }else if(b.hasAttribute('data-mail-receipt')){mailboxReceiptForm(cloudDetail);
  }else if(b.dataset.receiptReplace){replaceReceiptForm(state.files.find(f=>f.id===b.dataset.receiptReplace));
@@ -571,7 +615,20 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  else if(manual)openEditor('cash-entry',row);
  else openBankEditor(row);
  }else if(b.dataset.action){pendingFiles=[];uploadPurchase='';openEditor(b.dataset.action);}else if(b.dataset.copy){const source=state[b.dataset.kind||'tasks'].find(r=>r.id===b.dataset.copy);if(!source)throw Error('Aufgabe nicht mehr vorhanden. Bitte neu laden.');openEditor(b.dataset.kind||'tasks',source,true);}else if(b.dataset.edit)openEditor(b.dataset.edit,state[b.dataset.edit==='cash-entry'?'costs':b.dataset.edit].find(r=>r.id===b.dataset.id));else if(b.dataset.vehicle){vehicle=b.dataset.vehicle;$('#vehicle').value=vehicle;page='Aufgaben';render();}else if(b.hasAttribute('data-close'))$('#editor').close();else if(b.hasAttribute('data-delete')){if(!confirm('Diesen Eintrag löschen?'))return;state=await api(`items/${editing.kind}/${editing.row.id}`,{method:'DELETE',body:{version:editing.row.version}});$('#editor').close();render();}else if(b.dataset.view){const r=state.files.find(r=>r.id===b.dataset.view);$('#preview').innerHTML=r.type==='application/pdf'?`<iframe title="${esc(r.name)}" src="/camper/api/files/${r.id}"></iframe><a target="_blank" rel="noopener" href="/camper/api/files/${r.id}">PDF separat öffnen</a>`:`<img alt="${esc(r.name)}" src="/camper/api/files/${r.id}">`;$('#viewer').showModal();}else if(b.id==='close-viewer'){$('#viewer').close();$('#preview').innerHTML='';}else if(b.dataset.user){await api('users/'+b.dataset.user,{method:'PATCH',body:{disabled:b.dataset.disabled==='true'}});await load();}else if(b.id==='logout'){await api('logout',{method:'POST'});location.reload();}}catch(err){message(err.message,true);}});
- $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='receipt-supplier'){
+ $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='supplier-create'){
+  state=await api('suppliers',{method:'POST',body:{name:b.supplier}});
+  render();supplierManager();message('Lieferant gespeichert.');return;
+ }if(kind==='supplier-batch'){
+  const selected=new Set(new FormData(e.target).getAll('receiptId'));
+  if(!selected.size)throw Error('Bitte mindestens einen Beleg anhaken.');
+  const name=editing.name||b.supplier;
+  const receipts=editing.files.filter(f=>selected.has(f.id)).map(f=>({id:f.id,version:f.version||1}));
+  state=await api('suppliers/receipts',{method:'PUT',body:{name,receipts,create:!editing.known.some(s=>supplierKey(s)===supplierKey(name))}});
+  $('#editor').close();render();message(receipts.length+' '+(receipts.length===1?'Beleg zugeordnet.':'Belege zugeordnet.'));return;
+ }if(kind==='supplier-remove'){
+  state=await api('suppliers',{method:'DELETE',body:{name:editing.name,revision:editing.revision,replacement:b.replacement||''}});
+  render();supplierManager();message('Lieferant gelöscht.');return;
+ }if(kind==='receipt-supplier'){
   state=await api('files/'+encodeURIComponent(row.id)+'/supplier',{method:'PUT',body:{version:row.version||1,supplier:b.supplier.trim()}});
   $('#editor').close();render();message('Lieferant gespeichert.');return;
  }if(kind==='mail-receipt'||kind==='replace-receipt'){
