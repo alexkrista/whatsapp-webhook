@@ -56,6 +56,7 @@ function stampDecision(kind,value,previous,actor,now=new Date().toISOString()){
 
 function registerCamper(app,options={}){
  const express=require('express'),router=express.Router(),dir=options.dir||path.join(process.env.DATA_DIR||'/var/data','_kristine','camper'),store=createStore(dir),sessions=new Map(),attempts=new Map();
+ const bankStore=createStore(path.join(dir,'man-tge'));
  let tokenProvider=options.accessToken;
  let mailbox=require('./camper-mailbox').createCamperMailbox(options.accessToken,{fetch:options.fetch});
  const usersFile=path.join(dir,'users.json');let usersQueue=Promise.resolve();
@@ -65,6 +66,35 @@ function registerCamper(app,options={}){
  async function identity(req){const value=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);const session=sessions.get(value);if(session&&session.expires>Date.now()){const user=(await users()).find(x=>x.id===session.userId&&!x.disabled);if(user)return {id:user.id,name:user.name,admin:false};}if(session)sessions.delete(value);return null;}
  function admin(req,res){const {requireAdmin}=require('./admin-auth');if(!requireAdmin(req,res))return false;if(req.kristineActor&&!req.kristineActor.isAlexander){res.status(403).json({error:'Nur Alexander kann Camper-Zugänge verwalten.'});return false;}return true;}
  router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next();});
+
+ router.post('/api/man-tge/import', (req,res,next)=>{
+   const token=process.env.CAMPER_BANK_PUSH_TOKEN;
+   const hash=value=>crypto.createHash('sha256').update(value).digest();
+   if(!token||!crypto.timingSafeEqual(hash(req.get('authorization')||''),hash('Bearer '+token)))return res.sendStatus(403);
+   next();
+ }, express.json({limit:'10mb'}),wrap(async(req,res)=>{
+   const {account,rows,fetchedAt}=req.body||{};
+   const decimal=value=>typeof value==='string'&&/^-?\d{1,15}(\.\d{1,8})?$/.test(value);
+   const id=value=>typeof value==='string'&&/^[a-zA-Z0-9_:-]{1,220}$/.test(value);
+   const currency=value=>typeof value==='string'&&/^[A-Z]{3}$/.test(value);
+   const timestamp=Date.parse(fetchedAt);
+   if(!account||!id(account.id)||!currency(account.currency)||!decimal(account.balance)||
+      !Number.isFinite(timestamp)||timestamp>Date.now()+300000||!Array.isArray(rows))throw Error('Ungültige MAN-TGE-Übertragung.');
+   const movements=rows.map(row=>{
+     if(!row||!id(row.id)||!decimal(row.amount)||!currency(row.currency)||
+        typeof row.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||typeof row.label!=='string'||row.label.length>400)throw Error('Ungültige Revolut-Buchung.');
+     return {id:row.id,date:row.date,label:row.label,amount:row.amount,currency:row.currency};
+   });
+   const result=await bankStore.update(s=>{
+     const previous=s.manTge;
+     if(previous&&previous.account.id!==account.id)throw Object.assign(Error('Abweichendes MAN-TGE-Konto.'),{status:409});
+     if(previous&&Date.parse(previous.fetchedAt)>timestamp)throw Object.assign(Error('Ein neuerer Kontostand liegt bereits vor.'),{status:409});
+     const saved=new Map((previous?.rows||[]).map(row=>[row.id,row]));
+     for(const row of movements)saved.set(row.id,{...row,fileId:saved.get(row.id)?.fileId||'',prepaymentId:saved.get(row.id)?.prepaymentId||'',payer:saved.get(row.id)?.payer||'',egonPercent:saved.get(row.id)?.egonPercent??50});
+     s.manTge={account:{id:account.id,name:'MAN TGE',balance:account.balance,currency:account.currency},fetchedAt:new Date(timestamp).toISOString(),rows:[...saved.values()]};
+   });
+   res.json({ok:true,count:result.manTge.rows.length});
+ }));
  router.use(localOrigin);
  router.get(['/enter'],(req,res)=>{res.set('Referrer-Policy','no-referrer');if(!admin(req,res))return;res.redirect(303,'/camper/');});
  router.use('/api/mailbox/send',express.json({limit:'4mb'}));
@@ -83,24 +113,47 @@ function registerCamper(app,options={}){
  router.post('/api/users',wrap(async(req,res)=>{if(!req.camperActor.admin)return res.sendStatus(403);const {name,login,password}=req.body;if(!name||name.length>80||!/^[a-z0-9_.@+-]{3,100}$/i.test(login||'')||typeof password!=='string'||password.length<12||password.length>200)throw Error('Name, Benutzername und Passwort mit mindestens 12 Zeichen erforderlich.');const salt=crypto.randomBytes(16).toString('hex'),hash=(await scrypt(password,salt,64)).toString('hex');const op=usersQueue.then(async()=>{const rows=await users();if(rows.some(x=>x.login===login.toLowerCase()))throw Error('Benutzername bereits vorhanden.');rows.push({id:crypto.randomUUID(),name,login:login.toLowerCase(),salt,hash});await fsp.mkdir(dir,{recursive:true});const tmp=usersFile+'.tmp';await fsp.writeFile(tmp,JSON.stringify(rows),{mode:0o600});await fsp.rename(tmp,usersFile);});usersQueue=op.catch(()=>{});await op;res.status(201).json({ok:true});}));
  router.patch('/api/users/:id',wrap(async(req,res)=>{if(!req.camperActor.admin)return res.sendStatus(403);const op=usersQueue.then(async()=>{const rows=await users();const row=rows.find(x=>x.id===req.params.id);if(!row)throw Error('Benutzer nicht gefunden.');row.disabled=!!req.body.disabled;const tmp=usersFile+'.tmp';await fsp.writeFile(tmp,JSON.stringify(rows),{mode:0o600});await fsp.rename(tmp,usersFile);});usersQueue=op.catch(()=>{});await op;res.json({ok:true});}));
 
- async function bankData(){
- const base=String(process.env.OUTGOING_CONNECTOR||process.env.ARCHIVE_CONNECTOR||'http://127.0.0.1:5051').replace(/\/+$/,'');
- const response=await (options.fetch||fetch)(base+'/revolut/balances',{headers:{Accept:'application/json',...(process.env.ADMIN_TOKEN?{'X-Krista-Token':process.env.ADMIN_TOKEN}:{})},signal:AbortSignal.timeout(15000)});
- const data=await response.json();if(!response.ok||!data.ok||!Array.isArray(data.accounts))throw Error('Revolut-Kontostand derzeit nicht erreichbar.');
- return data;
- }
  router.get('/api/bank-balance',wrap(async(req,res)=>{
- const data=await bankData();let selected=(await store.read()).tgeAccountId;
- if(!selected){const matches=data.accounts.filter(a=>/^(man[\s_-]*)?tge$/i.test(String(a.name||'').trim())&&a.state!=='closed');if(matches.length===1){selected=matches[0].id;await store.update(s=>{if(!s.tgeAccountId)s.tgeAccountId=selected;else selected=s.tgeAccountId;});}}
- const a=data.accounts.find(a=>a.id===selected);
- res.json({account:a?{id:a.id,name:a.name,balance:a.balance,currency:a.currency}:null,fetchedAt:data.fetchedAt,stale:!!data.stale,...(req.camperActor.admin?{accounts:data.accounts.map(a=>({id:a.id,name:a.name,currency:a.currency}))}:{})});
+   const {manTge}=await bankStore.read();
+   res.json(manTge||{account:null,rows:[]});
  }));
- router.put('/api/bank-account',wrap(async(req,res)=>{
- if(!req.camperActor.admin)return res.sendStatus(403);
- const data=await bankData();const a=data.accounts.find(a=>a.id===req.body.id);if(!a)throw Error('Konto nicht gefunden.');
- await store.update(s=>{s.tgeAccountId=a.id;});res.json({ok:true});
+ router.put('/api/man-tge/split',wrap(async(req,res)=>{
+   const {id,egonPercent,previousPercent}=req.body||{};
+   if(!Number.isInteger(egonPercent)||egonPercent<0||egonPercent>100)throw Error('Bitte einen Anteil zwischen 0 und 100 Prozent eingeben.');
+   await bankStore.update(s=>{
+     const row=s.manTge?.rows.find(entry=>entry.id===id);
+     if(!row||Number(row.amount)>=0)throw Error('Ausgang fehlt.');
+     if((row.egonPercent??50)!==previousPercent)throw Object.assign(Error('Aufteilung wurde inzwischen geändert.'),{status:409});
+     row.egonPercent=egonPercent;
+   });
+   res.json({ok:true});
  }));
-
+ router.put('/api/man-tge/payer',wrap(async(req,res)=>{
+   const {id,payer,previousPayer}=req.body||{};
+   if(!['','egon','elio','other'].includes(payer))throw Error('Ungültige Einzahlung.');
+   await bankStore.update(s=>{
+     const row=s.manTge?.rows.find(entry=>entry.id===id);
+     if(!row||Number(row.amount)<=0)throw Error('Eingang fehlt.');
+     if((row.payer||'')!==previousPayer)throw Object.assign(Error('Einzahlung wurde inzwischen geändert.'),{status:409});
+     row.payer=payer;
+   });
+   res.json({ok:true});
+ }));
+ router.put('/api/man-tge/beleg',wrap(async(req,res)=>{
+   const {id,fileId,previousFileId,kind}=req.body||{};
+   if(!['rechnung','vorkasse'].includes(kind))throw Error('Ungültige Belegart.');
+   const field=kind==='vorkasse'?'prepaymentId':'fileId';
+   const {files}=await store.read();
+   await bankStore.update(s=>{
+     const row=s.manTge?.rows.find(entry=>entry.id===id);
+     if(!row)throw Object.assign(Error('Buchung fehlt.'),{status:404});
+     if((row[field]||'')!==previousFileId)throw Object.assign(Error('Belegzuordnung wurde inzwischen geändert. Bitte aktualisieren.'),{status:409});
+     if(typeof fileId!=='string'||(fileId&&!files.some(file=>file.id===fileId&&(kind==='vorkasse'||file.category==='rechnung'))))throw Error('Rechnungsbeleg nicht gefunden.');
+     row[field]=fileId;
+   });
+   res.json({ok:true});
+ }));
+ 
  const oneDrive=require('./camper-onedrive').registerOneDrive(router,{store,dir,accessToken:()=>tokenProvider,fetch:options.fetch,wrap,assignment:fileAssignment,modelUrl});
  router.post('/api/files/:id/preview',express.raw({type:'application/octet-stream',limit:'10mb'}),wrap(async(req,res)=>{
  const row=(await store.read()).files.find(f=>f.id===req.params.id);if(!row)return res.sendStatus(404);
@@ -113,10 +166,10 @@ function registerCamper(app,options={}){
  router.get('/api/files/:id/preview',wrap(async(req,res)=>{const f=(await store.read()).files.find(f=>f.id===req.params.id);if(!f?.previewDisk)return res.sendStatus(404);res.type('image/jpeg');res.sendFile(path.join(dir,'files',f.previewDisk));}));
  router.get('/api/state',wrap(async(req,res)=>res.json(await store.read())));
  const kinds=['tasks','costs','hours','decisions','mails','ideas','purchases'];
- function validate(kind,b){const out={vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both',title:String(b.title||'').trim().slice(0,300),notes:String(b.notes||'').slice(0,10000),person:String(b.person||'').slice(0,80),date:String(b.date||'').slice(0,10)};if(!out.title)throw Error('Bitte eine Bezeichnung eingeben.');if(kind==='tasks'||kind==='decisions')out.status=['offen','in-arbeit','freigabe','erledigt'].includes(b.status)?b.status:'offen';if(kind==='costs'||kind==='hours'){const n=Number(b.amount);if(!Number.isFinite(n)||n<=0||n>10000000)throw Error('Bitte einen positiven Betrag bzw. Stundenwert eingeben.');out.amount=n;}if(kind==='costs'){out.status=['einzahlung','geplant','bestellt','bezahlt'].includes(b.status)?b.status:'geplant';out.fileId=String(b.fileId||'').slice(0,80);if(out.fileId&&!/^[a-zA-Z0-9_-]+$/.test(out.fileId))throw Error('Ungültiger Rechnungsbeleg.');}return details(kind,b,out);}
+ function validate(kind,b){const out={vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both',title:String(b.title||'').trim().slice(0,300),notes:String(b.notes||'').slice(0,10000),person:String(b.person||'').slice(0,80),date:String(b.date||'').slice(0,10)};if(!out.title)throw Error('Bitte eine Bezeichnung eingeben.');if(kind==='tasks'||kind==='decisions')out.status=['offen','in-arbeit','freigabe','erledigt'].includes(b.status)?b.status:'offen';if(kind==='costs'||kind==='hours'){const n=Number(b.amount);if(!Number.isFinite(n)||n<=0||n>10000000)throw Error('Bitte einen positiven Betrag bzw. Stundenwert eingeben.');out.amount=n;}if(kind==='costs'){out.status=['einzahlung','geplant','bestellt','bezahlt'].includes(b.status)?b.status:'geplant';out.fileId=String(b.fileId||'').slice(0,80);out.prepaymentId=String(b.prepaymentId||'').slice(0,80);if(out.prepaymentId&&!/^[a-zA-Z0-9_-]+$/.test(out.prepaymentId))throw Error('Ungültiger Vorkassebeleg.');if(out.fileId&&!/^[a-zA-Z0-9_-]+$/.test(out.fileId))throw Error('Ungültiger Rechnungsbeleg.');}return details(kind,b,out);}
  router.put('/api/budget',wrap(async(req,res)=>{const b=req.body;if(!['egon','elio'].every(k=>Number.isFinite(b[k])&&b[k]>=0&&b[k]<100000000))throw Error('Budget ungültig.');res.json(await store.update(s=>{if(b.revision!==s.revision)throw Object.assign(Error('Projekt wurde inzwischen geändert. Bitte neu laden.'),{status:409});s.budget={egon:b.egon,elio:b.elio};}));}));
- router.post('/api/items/:kind',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.status(201).json(await store.update(s=>{if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');const now=new Date().toISOString();s[kind].push({...stampDecision(kind,value,null,req.camperActor,now),id:crypto.randomUUID(),version:1,by:req.camperActor.name,created:now});}));}));
- router.patch('/api/items/:kind/:id',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.json(await store.update(s=>{if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');const row=s[kind].find(x=>x.id===req.params.id);if(!row)throw Error('Eintrag fehlt.');if(row.version!==req.body.version)throw Object.assign(Error('Eintrag wurde inzwischen geändert. Bitte neu laden.'),{status:409});stampDecision(kind,value,row,req.camperActor);
+ router.post('/api/items/:kind',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.status(201).json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');const now=new Date().toISOString();s[kind].push({...stampDecision(kind,value,null,req.camperActor,now),id:crypto.randomUUID(),version:1,by:req.camperActor.name,created:now});}));}));
+ router.patch('/api/items/:kind/:id',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');const row=s[kind].find(x=>x.id===req.params.id);if(!row)throw Error('Eintrag fehlt.');if(row.version!==req.body.version)throw Object.assign(Error('Eintrag wurde inzwischen geändert. Bitte neu laden.'),{status:409});stampDecision(kind,value,row,req.camperActor);
  if(['tasks','decisions'].includes(kind)){const {history,...before}=row;row.history=[...(history||[]),{at:new Date().toISOString(),by:req.camperActor.name,before}];}
  Object.assign(row,value,{version:row.version+1,by:req.camperActor.name,updated:new Date().toISOString()});}));}));
  router.delete('/api/items/:kind/:id',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);res.json(await store.update(s=>{const i=s[kind].findIndex(x=>x.id===req.params.id);if(i<0||s[kind][i].version!==req.body.version)throw Object.assign(Error('Eintrag geändert oder bereits gelöscht. Bitte neu laden.'),{status:409});s[kind].splice(i,1);}));}));
