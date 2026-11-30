@@ -83,3 +83,21 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:18px 0}.check{dis
 .camper-payment{display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap}
 #viewer .camper-payment img{width:min(280px,100%);height:auto;margin:0;display:block}
 .camper-payment dd{margin:0 0 .8rem;overflow-wrap:anywhere}.camper-payment dt{color:var(--muted)}
+
+dialog:has(.payment-review){width:min(1440px,97vw);max-height:94dvh;padding:clamp(12px,1.6vw,24px)}
+.payment-review{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr);gap:clamp(14px,2vw,30px);align-items:start}
+.payment-fields,.payment-original{min-width:0}
+.original-header,.original-controls,.original-controls [data-page-nav]:not([hidden]){display:flex;align-items:center;gap:.55rem}
+.original-header{justify-content:space-between}.original-header h3,.original-name{margin:0}
+.original-name{font-size:.9rem;overflow-wrap:anywhere;color:var(--muted)}
+.original-controls{margin:8px 0}.original-controls button{padding:4px 9px;font-size:.85rem}
+.original-sheet{background:#eff1ec;overflow:auto;max-height:72dvh;border:1px solid var(--line);border-radius:6px}
+.original-sheet img:not([hidden]),#preview .original-sheet img:not([hidden]){display:block;width:100%;height:auto;max-width:none;margin:0}
+.original-enlarged .original-sheet img:not([hidden]),#preview .original-enlarged .original-sheet img:not([hidden]){width:160%}
+#preview .original-sheet img[hidden],.original-sheet img[hidden],.original-controls [hidden],[data-original-status]:empty{display:none}
+#viewer:has(.payment-review) .camper-payment{display:block}
+#viewer:has(.payment-review) #close-viewer{display:block;margin:0 0 10px auto}
+@media(max-width:760px){
+ .payment-review{grid-template-columns:minmax(0,1fr)}
+ .original-sheet{max-height:38dvh}
+}

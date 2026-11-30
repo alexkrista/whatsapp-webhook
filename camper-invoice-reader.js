@@ -53,16 +53,21 @@ function paymentText(text) {
     else issues.push('Der Zahlbetrag übersteigt den Rechnungsbetrag.');
   }
   if(!gross.length&&due.length&&/(?:geleistete|abzüglich|abzgl\.).{0,30}(?:Zahlung|Anzahlung|Vorauszahlung|Vorkasse)/i.test(text))issues.push('Eine Anzahlung ist abgezogen. Bitte den ursprünglichen Rechnungsbetrag prüfen.');
+  const bankPayees=unique(labelled(/(?:^|\s)(?:Empf\.|Zahlungsempf\.|Kontoinh\.|Kontoinhaber(?:in)?|Zahlungsempfänger(?:in)?)\s*:\s*/i)
+    .map(s=>s.split(/\s+(?:IBAN|BIC|Seite|USt[ .-]?Id|Tel\.|Fax|Bankverbindung)\b/i)[0].trim()).filter(s=>s.length>=2&&s.length<=70));
   const payees=unique(labelled(/^(?:(?:Zahlungs?empfänger(?:in)?|Empfänger(?:in)?|Kontoinhaber(?:in)?|Begünstigte[rn]?|Beneficiary|Account holder|Lieferant)\s*[:|]|(?:Zahlungsempfänger|Kontoinhaber)\s+)/i)
     .map(s=>s.split(/\s+(?:IBAN|BIC|Bankverbindung)\b/i)[0]).filter(s=>s.length>=2&&s.length<=70));
   const candidates=unique(lines.slice(0,12).filter(s=>legalName.test(s)&&s.length<=70&&!/\b(?:IBAN|BIC|UID|Bank|Kunde|Rechnung an|Empfängeradresse|Farben[- ]Krista)\b/i.test(s))
     .map(s=>s.split(/\s+[·|•]\s+|\s+–\s+/)[0].trim()));
-  result.payee=single(payees)||(payees.length===0?single(candidates):'');
+  result.payee=bankPayees.length?single(bankPayees):single(payees)||(payees.length===0?single(candidates):'');
   const refs=labelled(/\b(?:Zahlungsreferenz|Verwendungszweck|Zahlungszweck|payment reference)\s*[:#]?\s*/i)
     .filter(s=>s.length<=140&&/[\d]/.test(s)&&!/(?:bitte|angeben|verwenden|anführen|IBAN|BIC)/i.test(s));
   const numbers=labelled(/\b(?:Vorkasse(?:rechnung)?|Pro.?forma(?:rechnung)?|Rechnung|Auftrag)(?:s)?[\s.\-]*(?:Nr\.?|Nummer|No\.?)\s*[:#]?\s*|\binvoice\s*(?:no\.?|number|#)\s*[:#]?\s*/i)
     .map(s=>s.match(/^([\w][\w./-]{1,53})\b/)?.[1]).filter(s=>s&&/\d/.test(s));
-  result.reference=single(refs)||(refs.length===0?single(numbers):'');
+  // An advance order can give its reference as a heading without a 'Nr.' label.
+  const headings=unique(lines.map(line=>line.match(/^(?:Auftrag(?:sbestätigung)?|Vorkasserechnung|Pro[ -]?forma(?:rechnung)?|Rechnung)\s*(?:[:#]\s*|\s+)((?=[A-Z0-9./_-]*\d)[A-Z0-9][A-Z0-9./_-]{1,40})(?=\s|$)/i)?.[1])
+    .filter(value=>value&&!/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(value)));
+  result.reference=refs.length?single(refs):numbers.length?single(numbers):single(headings);
   const bics=labelled(/\b(?:BIC(?:\s*\/\s*SWIFT)?|SWIFT(?:[ -]Code)?)\s*:?\s*/i).map(s=>s.match(/^([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/i)?.[1]?.toUpperCase());
   result.bic=single(bics);
   return {terms:result,issues,foreignCurrency:/\b(?:CHF|USD|GBP|PLN|CZK|DKK|NOK|SEK)\b/i.test(text)};
@@ -136,8 +141,20 @@ async function readInvoice(bytes,type) {
   const first=paymentText(text);
   if(different)first.issues.push('Mehrere unterschiedliche Zahlungs-QRs gefunden.');
   if(text.trim().length>=35||epcs.length){
-    const direct=checked(first,epcs[0]);
-    if(direct.ready||epcs.length||text.length>350||first.issues.some(s=>s.includes('Einzug')))return direct;
+    const direct=checked({...first,terms:{...first.terms},issues:[...first.issues]},epcs[0]);
+    if(direct.ready||epcs.length||!images.length||first.issues.some(s=>s.includes('Einzug')))return direct;
+    // Compare the two readings. Keep clear native fields and flag conflicting candidates.
+    let scanned;
+    try{scanned=paymentText(await ocrPages(images));}catch{return direct;}
+    const issues=unique([...first.issues,...scanned.issues].filter(s=>!s.startsWith('Die Zahlungswährung')||first.foreignCurrency||scanned.foreignCurrency||[first,scanned].every(r=>r.issues.includes(s))));
+    const merged={...first.terms};
+    for(const [key,label] of Object.entries({iban:'IBAN',payee:'Empfänger',reference:'Referenz',totalMinor:'Rechnungsbetrag',payableMinor:'Zahlbetrag',bic:'BIC'})){
+      const a=first.terms[key],b=scanned.terms[key];
+      const normalize=v=>String(v).trim().replace(/\s+/g,' ').toUpperCase();
+      if(a&&b&&normalize(a)!==normalize(b))issues.push(label+' in PDF-Text und Bild bitte vergleichen.');
+      if(!a&&b)merged[key]=b;
+    }
+    return checked({terms:merged,issues,foreignCurrency:first.foreignCurrency||scanned.foreignCurrency},null);
   }
   const ocr=await ocrPages(images);
   return checked(paymentText(text+'\n'+ocr),null);

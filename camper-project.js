@@ -233,28 +233,42 @@ function registerCamper(app,options={}){
    try{image=await invoiceThumbnail(file);}catch{return res.sendStatus(422);}
    res.set('Cache-Control','private, no-cache').type('image/jpeg').send(image);
  }));
+ async function readPayableFile(file,limit){
+   if(file.size>limit)throw Error('Bitte den Originalbeleg separat öffnen. Die Datei ist für die Vorschau zu groß.');
+   return file.storage==='onedrive'?oneDrive.readDocument(file,limit):fsp.readFile(path.join(dir,'files',path.basename(file.disk)));
+ }
+ router.get('/api/files/:id/payment-page/:page',wrap(async(req,res)=>{
+   const file=(await store.read()).files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
+   if(!file||file.type!=='application/pdf')return res.sendStatus(404);
+   if(!/^[1-9]\d{0,4}$/.test(req.params.page))throw Error('Ungültige Belegseite.');
+   const bytes=await readPayableFile(file,25*1024*1024);
+   res.json(await require('./camper-invoice-page').invoicePage(bytes,Number(req.params.page)));
+ }));
  let activeScan=null;
  router.post('/api/files/:id/read-payment',wrap(async(req,res)=>{
    const file=(await store.read()).files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
    if(!file)return res.sendStatus(404);
-   if(file.paymentTerms)return res.json({state:await store.read(),ready:true});
+   const terms=file.paymentTerms,previewOnly=req.body?.previewOnly===true;
+   const complete=terms?.payee&&terms.iban&&terms.reference;
+   if(complete)return res.json(previewOnly?{ready:true,terms,issues:[]}:{state:await store.read(),ready:true});
    if(!['application/pdf','image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Bitte einen PDF- oder Bildbeleg verwenden.');
    const limit=25*1024*1024;
    if(file.size>limit)throw Error('Für die Erkennung bitte einen Beleg unter 25 MB verwenden.');
    if(activeScan&&activeScan.id!==file.id)return res.status(429).json({error:'Ein anderer Beleg wird gerade gelesen. Bitte gleich nochmals versuchen.'});
    async function scan(){
-     const bytes=file.storage==='onedrive'?await oneDrive.readDocument(file,limit):await fsp.readFile(path.join(dir,'files',path.basename(file.disk)));
-     const extraction=await require('./camper-invoice-reader').readInvoice(bytes,file.type);
-     if(!extraction.ready)return extraction;
-     const saved=await store.update(s=>{
-       const current=s.files.find(f=>f.id===file.id);
-       if(!current||current.version!==file.version)throw Object.assign(Error('Der Beleg wurde inzwischen geändert. Bitte aktualisieren.'),{status:409});
-       current.paymentTerms=extraction.terms;current.version=(current.version||1)+1;
-     });
-     return {ready:true,state:saved};
+     const bytes=await readPayableFile(file,limit);
+     return require('./camper-invoice-reader').readInvoice(bytes,file.type);
    }
-   if(!activeScan){activeScan={id:file.id,promise:scan().finally(()=>{activeScan=null;})};}
-   res.json(await activeScan.promise);
+   if(!activeScan)activeScan={id:file.id,promise:scan().finally(()=>{activeScan=null;})};
+   const extraction=await activeScan.promise;
+   if(previewOnly||!extraction.ready)return res.json(extraction);
+   if(terms)return res.json({...extraction,ready:false,issues:['Ergänzte Angaben bitte mit dem Original prüfen und speichern.']});
+   const saved=await store.update(s=>{
+     const current=s.files.find(f=>f.id===file.id);
+     if(!current||current.version!==file.version)throw Object.assign(Error('Der Beleg wurde inzwischen geändert. Bitte aktualisieren.'),{status:409});
+     current.paymentTerms=extraction.terms;current.version=(current.version||1)+1;
+   });
+   res.json({ready:true,state:saved});
  }));
  router.put('/api/files/:id/payment-terms',wrap(async(req,res)=>{
   const terms=require('./camper-payment-qr').invoiceTerms(req.body);

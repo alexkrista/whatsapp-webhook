@@ -65,19 +65,71 @@
    <tfoot><tr><th>Gesamt</th><td>${money(totals[key]/100)}</td></tr></tfoot></table>`:'<p>Keine Beträge erfasst.</p>'}`;
   $('#viewer').showModal();
  }
+ function originalPanel(file){
+  const url='/camper/api/files/'+encodeURIComponent(file.id),pdf=file.type==='application/pdf';
+  return `<section class="payment-original" data-original="${esc(file.id)}" aria-label="Originalbeleg">
+   <div class="original-header"><h3>Originalbeleg</h3><a href="${url}" target="_blank" rel="noopener">Separat öffnen ↗</a></div>
+   <p class="original-name">${esc(file.name)}</p>
+   <div class="original-controls"><span data-page-nav hidden><button type="button" data-page-step="-1" aria-label="Vorherige Belegseite">‹</button>
+    <span data-page-count></span><button type="button" data-page-step="1" aria-label="Nächste Belegseite">›</button></span>
+    <button type="button" data-original-zoom aria-pressed="false">Vergrößern</button></div>
+   <div class="original-sheet"><img ${pdf?'hidden':'src="'+url+'"'} alt="Original · ${esc(file.name)}"></div>
+   <p class="muted" data-original-status role="status">${pdf?'Beleg wird geladen …':''}</p></section>`;
+ }
+ async function loadOriginal(panel,file,page=1){
+  if(!panel||file.type!=='application/pdf')return;
+  const status=panel.querySelector('[data-original-status]'),nav=panel.querySelector('[data-page-nav]'),img=panel.querySelector('img');
+  const buttons=[...nav.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+  status.textContent='Beleg wird geladen …';
+  try{
+    const data=await api('files/'+encodeURIComponent(file.id)+'/payment-page/'+page);
+    if(!panel.isConnected)return;
+    img.src=data.image;img.hidden=false;
+    panel.dataset.page=String(data.page);panel.dataset.pages=String(data.pages);
+    nav.hidden=data.pages<=1;panel.querySelector('[data-page-count]').textContent=data.page+' / '+data.pages;
+    panel.querySelector('.original-sheet').scrollTop=0;status.textContent='';
+  }catch(error){status.textContent='Vorschau konnte nicht geladen werden. Über „Separat öffnen“ kannst du den Originalbeleg ansehen.';}
+  finally{const current=Number(panel.dataset.page)||1;buttons[0].disabled=current<=1;buttons[1].disabled=current>=Number(panel.dataset.pages||1);}
+ }
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-original-zoom],[data-page-step]');if(!b)return;
+  const panel=b.closest('[data-original]');
+  if(b.hasAttribute('data-original-zoom')){
+    const large=panel.classList.toggle('original-enlarged');b.setAttribute('aria-pressed',String(large));b.textContent=large?'Einpassen':'Vergrößern';
+  }else{
+    const file=state.files.find(f=>f.id===panel.dataset.original);
+    if(file)loadOriginal(panel,file,Number(panel.dataset.page)+Number(b.dataset.pageStep));
+  }
+ });
  function paymentEditor(file,suggestion,notice=''){
-  const t=file.paymentTerms||suggestion||{},p=state.purchases.find(p=>p.id===file.purchaseId);
+  const t={...suggestion,...Object.fromEntries(Object.entries(file.paymentTerms||{}).filter(([,value])=>value!==''&&value!=null))};
   editing={kind:'invoice-terms',row:file};
-  const url='/camper/api/files/'+encodeURIComponent(file.id);
-  $('#edit-form').innerHTML=`<h2>Zahlungsdaten der Rechnung</h2><p><a href="${url}" target="_blank" rel="noopener">${esc(file.name)} öffnen</a></p>
+  $('#edit-form').innerHTML=`<div class="payment-review">${originalPanel(file)}<section class="payment-fields"><h2>Zahlungsdaten</h2>
    <label>Rechnungsbetrag laut Beleg (EUR)<input name="invoiceTotal" type="number" min="0.01" step="0.01" required value="${t.totalMinor?(t.totalMinor/100).toFixed(2):''}"></label>
    <label>Abweichender Zahlbetrag laut Beleg (EUR, optional)<input name="invoicePayable" type="number" min="0.01" step="0.01" value="${t.payableMinor?(t.payableMinor/100).toFixed(2):''}"></label>
-   <label>Empfänger laut Rechnung<input name="payee" maxlength="70" value="${esc(t.payee||p?.supplier||'')}"></label>
+   <label>Empfänger laut Rechnung<input name="payee" maxlength="70" value="${esc(t.payee||'')}"></label>
    <label>IBAN des Empfängers<input name="iban" autocomplete="off" value="${esc(t.iban||'')}"></label>
    <label>BIC der Empfängerbank<input name="bic" maxlength="11" value="${esc(t.bic||'')}"></label>
    <label>Zahlungsreferenz oder Rechnungsnummer<input name="reference" maxlength="140" value="${esc(t.reference||'')}"></label>
-   <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Schließen</button></div>`;
-  if(!$('#editor').open)$('#editor').showModal();message(notice,!!notice);
+   <p id="editor-status" aria-live="polite"></p>
+   <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Schließen</button></div></section></div>`;
+  if(!$('#editor').open)$('#editor').showModal();message(notice,!!notice);loadOriginal($('#edit-form [data-original]'),file);
+ }
+ async function openPaymentDetails(file){
+  paymentEditor(file);
+  const fields=$('#edit-form .payment-fields'),t=file.paymentTerms;
+  if(t?.totalMinor&&t.payee&&t.iban&&t.reference)return;
+  const active=()=>fields.isConnected&&$('#editor').open&&!busy;
+  message('Zahlungsdaten werden aus dem Original gelesen …');
+  try{
+    const result=await api('files/'+encodeURIComponent(file.id)+'/read-payment',{method:'POST',body:{previewOnly:true},timeout:115000});
+    if(!active())return;
+    const values=result.terms||{};
+    for(const [name,value] of Object.entries({invoiceTotal:values.totalMinor&&values.totalMinor/100,invoicePayable:values.payableMinor&&values.payableMinor/100,payee:values.payee,iban:values.iban,bic:values.bic,reference:values.reference})){
+      const input=fields.querySelector('[name="'+name+'"]');if(input&&!input.value&&value)input.value=value;
+    }
+    message((result.issues||[]).join(' '),!!result.issues?.length);
+  }catch(error){if(active())message(error.message,true);}
  }
  async function scanInvoice(file){
   message('Zahlungsdaten werden aus dem Beleg gelesen …');
@@ -93,12 +145,13 @@
  }
  async function showPaymentQr(id){
   const q=await api('files/'+encodeURIComponent(id)+'/payment-qr');
-  $('#preview').innerHTML=`<h2>SEPA-Zahlungs-QR</h2><p>${esc(q.name)}</p>
+  const file=state.files.find(f=>f.id===id);
+  $('#preview').innerHTML=`<div class="payment-review">${originalPanel(file)}<section class="payment-fields"><h2>SEPA-Zahlungs-QR</h2>
    <div class="camper-payment"><img width="280" height="280" alt="SEPA-Zahlungs-QR für den offenen Betrag" src="${esc(q.image)}">
    <dl><dt>Empfänger</dt><dd>${esc(q.payee)}</dd><dt>IBAN</dt><dd>${esc(q.iban)}</dd>
    <dt>Zu zahlen</dt><dd><strong>${money(q.due/100)}</strong></dd><dt>Zahlungsreferenz</dt><dd>${esc(q.reference)}</dd></dl></div>
-   <p>Mit der Banking-App scannen und die Zahlungsdaten prüfen.</p><a target="_blank" rel="noopener" href="/camper/api/files/${encodeURIComponent(id)}">Originalbeleg öffnen</a>`;
-  $('#viewer').showModal();
+   <p>Mit der Banking-App scannen und die Zahlungsdaten prüfen.</p></section></div>`;
+  $('#viewer').showModal();loadOriginal($('#preview [data-original]'),file);
  }
  function heading(title,action,button){return `<div class="heading"><h2>${title}</h2>${button?`<button class="primary" data-action="${action}">${button}</button>`:''}</div>`;}
  const item=(r,kind)=>`<div class="row"><div class="row-top"><strong>${esc(r.title)}</strong><div class="row-buttons"><button data-edit="${kind}" data-id="${r.id}">Bearbeiten</button>${kind==='tasks'?`<button data-copy="${r.id}">Kopieren & ändern</button>`:''}</div></div>${tags(r)}${['tasks','decisions'].includes(kind)?entryTypes(r,kind).map(t=>`<span class="pill">${typeLabels[t]}</span>`).join('')+wa(r,kind):''}${r.amount?`<p>${kind==='hours'?esc(r.amount)+' h':money(r.amount)}</p>`:''}${r.notes?`<p>${esc(r.notes)}</p>`:''}<small class="muted">${esc(r.by)}</small></div>`;
@@ -394,7 +447,7 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  async function load(){state=await api('state');if(actor.admin)users=await api('users');render();if(page==='Mails')await loadMailbox();}
  $('#login-form').onsubmit=async e=>{e.preventDefault();try{await api('login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await boot();message('');}catch(err){message(err.message,true);}};
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
- document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.readPayment){b.disabled=true;try{await scanInvoice(state.files.find(f=>f.id===b.dataset.readPayment));}finally{b.disabled=false;}}else if(b.dataset.budgetDetail){budgetInfo(b.dataset.budgetDetail);}else if(b.dataset.invoiceTerms){paymentEditor(state.files.find(f=>f.id===b.dataset.invoiceTerms));}else if(b.dataset.paymentQr){await showPaymentQr(b.dataset.paymentQr);}else if(b.hasAttribute('data-drive-prepare')){b.disabled=true;try{message('OneDrive-Projektordner wird vorbereitet …');await api('onedrive/prepare',{method:'POST',body:{}});await loadDrive();render();message('Projektordner Camperwerkstatt mit Egon, Elio und Beide Camper ist vorbereitet.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-drive-refresh')){await loadDrive();render();}else if(b.hasAttribute('data-drive-connect')){await connectMicrosoft(true);}else if(b.dataset.previewAdd){const input=$('#preview-upload');input.dataset.fileId=b.dataset.previewAdd;input.click();}else if(b.hasAttribute('data-preview-attachment')){const att=cloudDetail.attachments[Number(b.dataset.previewAttachment)],url=attachmentUrl(cloudDetail.id,att.id);if(!/\.(pdf|png|jpe?g)$/i.test(att.name)){message('Diesen Dateityp bitte über Öffnen / herunterladen öffnen.');return;}$('#preview').innerHTML='<button data-back-mail>Zurück zur Mail</button><h2>'+esc(att.name)+'</h2>'+(/\.pdf$/i.test(att.name)?'<iframe title="Anhang" src="'+url+'"></iframe>':'<img alt="'+esc(att.name)+'" src="'+url+'">');}else if(b.hasAttribute('data-back-mail')){$('#viewer').close();await openCloudMail(cloudDetail.id);}else if(b.hasAttribute('data-import-attachment')){const att=cloudDetail.attachments[Number(b.dataset.importAttachment)];organizeFile(att,{messageId:cloudDetail.id,attachmentId:att.id});}else if(b.dataset.organizeFile){organizeFile(state.files.find(f=>f.id===b.dataset.organizeFile));}else if(b.hasAttribute('data-compose')){openCompose();}else if(b.hasAttribute('data-reply')){openCompose(cloudDetail);}else if(b.hasAttribute('data-ms-connect')){await connectMicrosoft();}else if(b.dataset.mailFolder){mailFolder=b.dataset.mailFolder;await loadMailbox();}else if(b.hasAttribute('data-mail-refresh')){await loadMailbox();}else if(b.dataset.cloudmail){await openCloudMail(b.dataset.cloudmail);}else if(b.dataset.page){page=b.dataset.page;render();if(page==='Mails')await loadMailbox();}else if(b.dataset.fromIdea){const idea=state.ideas.find(r=>r.id===b.dataset.fromIdea);if(!idea)throw Error('Idee fehlt.');openEditor(b.dataset.target,{title:idea.title,vehicle:idea.vehicle,notes:idea.notes+'\n'+(idea.url||''),sourceIdea:idea.id},'idea');}else if(b.dataset.purchaseUpload){pendingFiles=[];uploadPurchase=b.dataset.purchaseUpload;openEditor('upload');}else if(b.hasAttribute('data-history')){showHistory(b.dataset.history,b.dataset.kind);}else if(b.hasAttribute('data-bank-refresh')){await loadBank();render();}else if(b.dataset.ledgerEdit||b.dataset.ledgerDelete){
+ document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.readPayment){b.disabled=true;try{await scanInvoice(state.files.find(f=>f.id===b.dataset.readPayment));}finally{b.disabled=false;}}else if(b.dataset.budgetDetail){budgetInfo(b.dataset.budgetDetail);}else if(b.dataset.invoiceTerms){await openPaymentDetails(state.files.find(f=>f.id===b.dataset.invoiceTerms));}else if(b.dataset.paymentQr){await showPaymentQr(b.dataset.paymentQr);}else if(b.hasAttribute('data-drive-prepare')){b.disabled=true;try{message('OneDrive-Projektordner wird vorbereitet …');await api('onedrive/prepare',{method:'POST',body:{}});await loadDrive();render();message('Projektordner Camperwerkstatt mit Egon, Elio und Beide Camper ist vorbereitet.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-drive-refresh')){await loadDrive();render();}else if(b.hasAttribute('data-drive-connect')){await connectMicrosoft(true);}else if(b.dataset.previewAdd){const input=$('#preview-upload');input.dataset.fileId=b.dataset.previewAdd;input.click();}else if(b.hasAttribute('data-preview-attachment')){const att=cloudDetail.attachments[Number(b.dataset.previewAttachment)],url=attachmentUrl(cloudDetail.id,att.id);if(!/\.(pdf|png|jpe?g)$/i.test(att.name)){message('Diesen Dateityp bitte über Öffnen / herunterladen öffnen.');return;}$('#preview').innerHTML='<button data-back-mail>Zurück zur Mail</button><h2>'+esc(att.name)+'</h2>'+(/\.pdf$/i.test(att.name)?'<iframe title="Anhang" src="'+url+'"></iframe>':'<img alt="'+esc(att.name)+'" src="'+url+'">');}else if(b.hasAttribute('data-back-mail')){$('#viewer').close();await openCloudMail(cloudDetail.id);}else if(b.hasAttribute('data-import-attachment')){const att=cloudDetail.attachments[Number(b.dataset.importAttachment)];organizeFile(att,{messageId:cloudDetail.id,attachmentId:att.id});}else if(b.dataset.organizeFile){organizeFile(state.files.find(f=>f.id===b.dataset.organizeFile));}else if(b.hasAttribute('data-compose')){openCompose();}else if(b.hasAttribute('data-reply')){openCompose(cloudDetail);}else if(b.hasAttribute('data-ms-connect')){await connectMicrosoft();}else if(b.dataset.mailFolder){mailFolder=b.dataset.mailFolder;await loadMailbox();}else if(b.hasAttribute('data-mail-refresh')){await loadMailbox();}else if(b.dataset.cloudmail){await openCloudMail(b.dataset.cloudmail);}else if(b.dataset.page){page=b.dataset.page;render();if(page==='Mails')await loadMailbox();}else if(b.dataset.fromIdea){const idea=state.ideas.find(r=>r.id===b.dataset.fromIdea);if(!idea)throw Error('Idee fehlt.');openEditor(b.dataset.target,{title:idea.title,vehicle:idea.vehicle,notes:idea.notes+'\n'+(idea.url||''),sourceIdea:idea.id},'idea');}else if(b.dataset.purchaseUpload){pendingFiles=[];uploadPurchase=b.dataset.purchaseUpload;openEditor('upload');}else if(b.hasAttribute('data-history')){showHistory(b.dataset.history,b.dataset.kind);}else if(b.hasAttribute('data-bank-refresh')){await loadBank();render();}else if(b.dataset.ledgerEdit||b.dataset.ledgerDelete){
  const manual=b.dataset.origin==='manual', id=b.dataset.ledgerEdit||b.dataset.ledgerDelete;
  const row=(manual?state.costs:bank.rows).find(r=>r.id===id);
  if(!row)throw Error('Buchung wurde inzwischen geändert. Bitte aktualisieren.');
