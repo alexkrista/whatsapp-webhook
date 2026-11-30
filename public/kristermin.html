@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Mein Beratungstermin · KRISTA</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202c25;background:#f6f5f0;line-height:1.55;font-size:16px;--green:#2f7045;--muted:#627268;--line:#dedfd6}
+    *{box-sizing:border-box}body{margin:0}header{background:#17241c;color:#fff;padding:20px max(22px,calc((100vw - 1020px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}header strong{font-size:25px;letter-spacing:.05em}header span{display:block;font-size:13px;color:#d4ded6;letter-spacing:0;font-weight:500}main{max-width:1020px;margin:auto;padding:42px 22px 60px;min-height:78vh}h1{font-size:clamp(28px,5vw,42px);line-height:1.18;letter-spacing:-.035em;margin:12px 0 16px}h2{font-size:22px;line-height:1.3;margin:0 0 12px}h3{font-size:17px;margin:0 0 8px}p{margin:0 0 16px}.eyebrow{font-size:13px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--green);margin:0}.muted,.hint{color:var(--muted)}.hint{font-size:14px}.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px;margin-top:20px}.access{max-width:580px;margin:30px auto}.access .intro{max-width:430px}.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:20px}.grid>.card{margin-top:0}.summary{margin-bottom:24px;border-top:4px solid var(--green)}.summary-head{display:flex;justify-content:space-between;align-items:start;gap:20px}.date{font-size:clamp(23px,3vw,32px);line-height:1.3;font-weight:700;margin-bottom:8px}.time{font-size:20px}.badge{display:inline-block;background:#eaf3e9;color:#285a35;border-radius:99px;padding:5px 12px;font-size:13px;font-weight:700;white-space:nowrap}.badge.cancelled{background:#f8ece7;color:#8c3d27}label{display:block;font-weight:650;margin:18px 0 6px}input{font:inherit;width:100%;border:1px solid #bbc6be;border-radius:10px;padding:13px;background:#fff;color:#202c25}button{font:inherit;font-weight:650;border:1px solid #bdcbbf;background:#fff;color:#254e32;padding:12px 18px;border-radius:10px;cursor:pointer;min-height:46px}button:hover{background:#f2f6f1}button.primary{background:var(--green);border-color:var(--green);color:white}button.primary:hover{background:#245d37}button.danger{background:#a23f2d;border-color:#a23f2d;color:#fff}button:disabled{opacity:.55;cursor:wait}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #db991e;outline-offset:3px}.full{width:100%}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.actions>*{flex:1 1 auto}header button{color:white;border-color:#637466;background:transparent;padding:8px 14px;font-size:14px}.divider{border-top:1px solid var(--line);margin-top:24px;padding-top:20px}.status{padding:14px 16px;border-radius:10px;background:#eaf3e9;color:#285a35;margin:18px 0;overflow-wrap:anywhere}.status.error{background:#fff0e9;color:#8c3d27}.status:empty{display:none}.files{padding:0;margin:12px 0;list-style:none}.files li{padding:9px 0;border-bottom:1px solid #e8e9e2;overflow-wrap:anywhere;font-size:14px}.upload-area{border:1px dashed #97ad9c;background:#f8faf6;padding:18px;border-radius:12px;margin-top:20px}.upload-area label{margin:0 0 10px}.upload-area input{padding:10px;font-size:14px}.upload-area .hint{margin:10px 0 0}.upload-progress{font-size:14px;margin:12px 0 0}.note{border-left:3px solid #c8d8c9;padding-left:13px;font-size:14px;color:var(--muted)}dialog{width:min(620px,calc(100% - 28px));max-height:90vh;border:1px solid var(--line);border-radius:18px;padding:28px;color:#202c25;overflow:auto}dialog::backdrop{background:#14251ccc}.dialog-head{display:flex;align-items:start;justify-content:space-between;gap:20px}.dialog-head button{padding:4px 12px;min-height:36px}.slots{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}.slot{text-align:left}.slot span{display:block;font-size:13px;font-weight:500;margin-top:2px}.slot[aria-pressed=true]{background:#eaf3e9;border:2px solid var(--green);padding:11px 17px}.selected{font-weight:650}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}[hidden]{display:none!important}@media(max-width:700px){main{padding:28px 16px 40px}.grid{grid-template-columns:1fr}.card,dialog{padding:22px}.access{margin:12px auto}.summary-head{display:block}.summary-head .badge{margin-top:12px}.actions>*{width:100%}.slots{grid-template-columns:1fr}header{padding:16px 20px}}
+  </style>
+</head>
+<body>
+  <header><strong>KRISTA<span>Mein Beratungstermin</span></strong><button id="logout" type="button" hidden>Abmelden</button></header>
+  <main>
+    <section id="access" class="card access">
+      <p class="eyebrow">Kundenportal · KRISTERMIN</p>
+      <h1>Gut vorbereitet.<br>Persönlich beraten.</h1>
+      <p class="intro muted">Öffnen Sie Ihren Termin mit der Terminnummer und dem Passwort aus Ihrer E-Mail.</p>
+      <form id="loginForm">
+        <label for="number">Terminnummer</label><input id="number" name="number" autocomplete="username" required maxlength="64" autocapitalize="characters" spellcheck="false">
+        <label for="password">Passwort</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+        <p id="loginStatus" class="status" role="status" aria-live="polite"></p>
+        <button class="primary full" type="submit" style="margin-top:22px">Meinen Termin öffnen</button>
+      </form>
+      <p class="hint" style="margin:20px 0 0">Kein zusätzliches Kundenkonto nötig. Falls Sie Ihre Zugangsdaten nicht finden, melden Sie sich bitte bei Farben Krista.</p>
+    </section>
+    <section id="portal" hidden aria-labelledby="portalTitle">
+      <p class="eyebrow" id="appointmentNumber"></p><h1 id="portalTitle">Ihr Beratungstermin</h1>
+      <p id="pageStatus" class="status" role="status" aria-live="polite"></p>
+      <section class="card summary" aria-label="Terminübersicht">
+        <div class="summary-head"><div><p class="date" id="appointmentDate"></p><p class="time" id="appointmentTime"></p></div><span class="badge" id="appointmentStatus"></span></div>
+        <p id="serviceName" style="margin-top:16px;font-weight:650"></p><p class="hint" id="location" hidden></p>
+        <p class="hint" style="margin-bottom:0">Alle Uhrzeiten gelten für Österreich.</p>
+      </section>
+      <div class="grid">
+        <section class="card" aria-labelledby="documentsTitle">
+          <p class="eyebrow">Vorbereitung</p><h2 id="documentsTitle">Ihre Fotos und Pläne</h2>
+          <p class="muted">Zeigen Sie uns vorab, worum es geht. Fotos und Pläne helfen uns bei der Vorbereitung – das Hochladen ist freiwillig.</p>
+          <ul id="documents" class="files" aria-label="Bereits hochgeladene Unterlagen"></ul>
+          <p id="documentsEmpty" class="hint">Noch keine Unterlagen hochgeladen.</p>
+          <p id="noDocumentsNotice" class="note" hidden>Danke für die Rückmeldung. Sie haben angegeben, dass keine Unterlagen vorhanden sind.</p>
+          <form id="uploadForm" class="upload-area">
+            <label for="files">Fotos oder PDF-Dateien auswählen</label>
+            <input id="files" name="files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" multiple>
+            <p class="hint">Bis zu 10 Dateien auf einmal. Je Datei bis 8 MB, insgesamt bis 15 MB. JPG, PNG, WebP oder PDF.</p>
+            <ul id="selectedFiles" class="files" aria-label="Zum Hochladen ausgewählt"></ul>
+            <button id="uploadButton" type="submit" class="primary full" style="margin-top:14px" disabled>Unterlagen hochladen</button>
+            <p id="uploadStatus" class="upload-progress" role="status" aria-live="polite"></p>
+          </form>
+          <button id="noDocuments" type="button" class="full" style="margin-top:14px">Ich habe keine Unterlagen</button>
+        </section>
+        <section class="card" aria-labelledby="manageTitle">
+          <p class="eyebrow">Ihre Planung</p><h2 id="manageTitle">Etwas dazwischengekommen?</h2>
+          <p class="muted">Sie können Ihren Termin jederzeit verschieben oder absagen. Auch eine kurzfristige Nachricht hilft uns bei der Planung.</p>
+          <div class="actions"><button id="reschedule" type="button" class="primary">Neuen Termin wählen</button><button id="cancel" type="button">Termin stornieren</button></div>
+          <p class="hint divider">Beim Verschieben bleibt Ihr bisheriger Termin bestehen, bis Sie einen neuen Termin verbindlich ausgewählt haben.</p>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer>Farben Krista · Persönliche Beratung</footer>
+  <dialog id="cancelDialog" aria-labelledby="cancelTitle">
+    <div class="dialog-head"><h2 id="cancelTitle">Möchten Sie einen anderen Termin?</h2><button type="button" data-close="cancelDialog" aria-label="Dialog schließen">✕</button></div>
+    <p>Wählen Sie einen neuen Termin oder sagen Sie Ihren Termin ohne Ersatz ab.</p>
+    <p id="cancelStatus" class="status" role="status"></p>
+    <div class="actions"><button id="cancelChooseNew" type="button" class="primary">Termin verschieben</button><button id="confirmCancel" type="button" class="danger">Nur stornieren</button></div>
+    <p class="hint" style="margin:18px 0 0">Bei einer Stornierung wird Farben Krista benachrichtigt.</p>
+  </dialog>
+  <dialog id="slotsDialog" aria-labelledby="slotsTitle">
+    <div class="dialog-head"><h2 id="slotsTitle">Wählen Sie Ihren Ersatztermin</h2><button type="button" data-close="slotsDialog" aria-label="Dialog schließen">✕</button></div>
+    <p class="muted">Verfügbare Termine werden vor der Buchung nochmals geprüft.</p>
+    <p id="slotsStatus" class="status" role="status" aria-live="polite"></p><div id="slots" class="slots"></div>
+    <p id="selectedSlot" class="selected"></p><button id="confirmReschedule" type="button" class="primary full" disabled>Neuen Termin verbindlich buchen</button>
+  </dialog>
+  <script>
+  (() => {
+    'use strict';
+    const base = '/api/kristermin/portal';
+    const $ = id => document.getElementById(id);
+    const dateFormat = new Intl.DateTimeFormat('de-AT', {timeZone:'Europe/Vienna',weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+    const shortDateFormat = new Intl.DateTimeFormat('de-AT', {timeZone:'Europe/Vienna',weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
+    const timeFormat = new Intl.DateTimeFormat('de-AT', {timeZone:'Europe/Vienna',hour:'2-digit',minute:'2-digit'});
+    let csrf = '', appointment = null, selectedStart = '', busy = false;
+    function message(id, text = '', error = false) { $(id).textContent = text; $(id).classList.toggle('error', error); }
+    function safeDate(value) { const d = new Date(value); return Number.isFinite(d.getTime()) ? d : null; }
+    function range(start, end) { const a=safeDate(start), b=safeDate(end); return a ? timeFormat.format(a) + (b ? ' – ' + timeFormat.format(b) : '') + ' Uhr' : 'Uhrzeit nicht verfügbar'; }
+    function showLogin(text = '') {
+      csrf = ''; appointment = null; $('portal').hidden = true; $('access').hidden = false; $('logout').hidden = true;
+      $('password').value = ''; $('files').value = ''; $('selectedFiles').replaceChildren();
+      for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+      message('loginStatus', text, !!text);
+    }
+    async function api(path, options = {}, initial = false) {
+      const headers = {'Accept':'application/json', ...options.headers};
+      if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+      if (csrf && options.method && options.method !== 'GET') headers['X-CSRF-Token'] = csrf;
+      const response = await fetch(base + path, {...options, headers, credentials:'same-origin', cache:'no-store'});
+      let data; try { data = await response.json(); } catch { throw new Error('Die Antwort konnte nicht gelesen werden. Bitte versuchen Sie es später erneut.'); }
+      if (!response.ok || data.ok === false) {
+        if (response.status === 401 && path !== '/login' && !initial) showLogin('Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.');
+        const error=new Error(data.error || data.message || 'Das hat leider nicht funktioniert. Bitte versuchen Sie es erneut.'); error.status=response.status; throw error;
+      }
+      return data;
+    }
+    function render(data) {
+      if (data.csrf) csrf = data.csrf;
+      if (data.appointment) appointment = data.appointment;
+      if (!appointment) throw new Error('Der Termin konnte nicht geladen werden.');
+      $('access').hidden = true; $('portal').hidden = false; $('logout').hidden = false;
+      $('appointmentNumber').textContent = 'Termin ' + (appointment.number || '');
+      const date = safeDate(appointment.start);
+      $('appointmentDate').textContent = date ? dateFormat.format(date) : 'Termindatum nicht verfügbar';
+      $('appointmentTime').textContent = range(appointment.start, appointment.end);
+      $('serviceName').textContent = appointment.serviceName || 'Beratung bei Farben Krista';
+      $('location').textContent = appointment.location || ''; $('location').hidden = !appointment.location;
+      const cancelled = appointment.status === 'cancelled';
+      $('appointmentStatus').textContent = cancelled ? 'Storniert' : 'Gebucht';
+      $('appointmentStatus').classList.toggle('cancelled', cancelled); $('cancel').hidden = cancelled;
+      $('documents').replaceChildren();
+      const documents = Array.isArray(appointment.documents) ? appointment.documents : [];
+      for (const doc of documents) { const li=document.createElement('li'); li.textContent = '✓ ' + (doc.name || 'Unterlage'); $('documents').append(li); }
+      $('documentsEmpty').hidden = documents.length > 0 || !!appointment.noDocuments;
+      $('noDocumentsNotice').hidden = !appointment.noDocuments;
+      $('noDocuments').hidden = cancelled || documents.length > 0 || !!appointment.noDocuments;
+      $('uploadForm').hidden = cancelled;
+    }
+    async function refresh() { render(await api('/session')); }
+    async function run(button, status, task) {
+      if (busy) return;
+      busy = true; button.disabled = true; message(status);
+      try { await task(); } catch (error) { message(status, error.message || 'Bitte prüfen Sie Ihre Verbindung und versuchen Sie es erneut.', true); }
+      finally { busy = false; button.disabled = false; }
+    }
+    $('loginForm').addEventListener('submit', event => {
+      event.preventDefault(); const button=event.submitter || $('loginForm').querySelector('button');
+      run(button,'loginStatus',async () => {
+        const data = await api('/login',{method:'POST',body:JSON.stringify({number:$('number').value.trim(),password:$('password').value})});
+        $('password').value=''; if (data.appointment) render(data); else await refresh();
+        $('portalTitle').setAttribute('tabindex','-1'); $('portalTitle').focus();
+      });
+    });
+    $('logout').addEventListener('click', () => run($('logout'),'pageStatus',async () => { await api('/logout',{method:'POST',body:'{}'}); showLogin(); $('number').focus(); }));
+    $('files').addEventListener('change', () => {
+      $('selectedFiles').replaceChildren(); message('uploadStatus');
+      for (const file of $('files').files) { const li=document.createElement('li'); li.textContent=file.name+' · '+(file.size/1024/1024).toFixed(1)+' MB'; $('selectedFiles').append(li); }
+      $('uploadButton').disabled = !$('files').files.length;
+    });
+    function encodeFile(file) { return new Promise((resolve,reject) => { const reader=new FileReader(); reader.onload=()=>resolve({name:file.name,mime:file.type,data:String(reader.result).split(',')[1]}); reader.onerror=()=>reject(new Error('Die Datei „'+file.name+'“ konnte nicht gelesen werden.')); reader.readAsDataURL(file); }); }
+    $('uploadForm').addEventListener('submit', event => {
+      event.preventDefault(); run($('uploadButton'),'uploadStatus',async () => {
+        const files=Array.from($('files').files); if (!files.length) throw new Error('Bitte wählen Sie zuerst eine Datei aus.');
+        if(files.length>10) throw new Error('Bitte laden Sie höchstens 10 Dateien auf einmal hoch.');
+        const allowed=/\.(jpe?g|png|webp|pdf)$/i;
+        if(files.some(f=>!allowed.test(f.name))) throw new Error('Bitte verwenden Sie JPG, PNG, WebP oder PDF.');
+        if(files.some(f=>!f.size || f.size>8*1024*1024)) throw new Error('Jede Datei darf höchstens 8 MB groß und nicht leer sein.');
+        if(files.reduce((n,f)=>n+f.size,0)>15*1024*1024) throw new Error('Bitte laden Sie höchstens 15 MB auf einmal hoch.');
+        message('uploadStatus','Unterlagen werden hochgeladen … Bitte lassen Sie diese Seite geöffnet.');
+        await api('/documents',{method:'POST',body:JSON.stringify({files:await Promise.all(files.map(encodeFile))})});
+        $('files').value=''; $('selectedFiles').replaceChildren(); await refresh(); message('uploadStatus','Vielen Dank! Ihre Unterlagen sind gespeichert.');
+      }).finally(()=>{$('uploadButton').disabled=!$('files').files.length;});
+    });
+    $('noDocuments').addEventListener('click', () => run($('noDocuments'),'pageStatus',async () => { await api('/no-documents',{method:'POST',body:'{}'}); await refresh(); message('pageStatus','Danke, Ihre Rückmeldung ist gespeichert.'); }));
+    document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>{if(!busy) $(button.dataset.close).close();}));
+    document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('cancel',event=>{if(busy) event.preventDefault();}));
+    $('cancel').addEventListener('click',()=>{if(!busy){message('cancelStatus'); $('cancelDialog').showModal();}});
+    $('confirmCancel').addEventListener('click',()=>run($('confirmCancel'),'cancelStatus',async()=>{
+      await api('/cancel',{method:'POST',body:'{}'}); await refresh(); $('cancelDialog').close(); message('pageStatus','Ihr Termin ist storniert. Vielen Dank, dass Sie uns Bescheid gegeben haben.');
+    }));
+    async function openSlots() {
+      if(busy) return; selectedStart=''; $('slots').replaceChildren(); $('selectedSlot').textContent=''; $('confirmReschedule').disabled=true;
+      $('cancelDialog').close(); $('slotsDialog').showModal(); message('slotsStatus','Verfügbare Termine werden geladen …');
+      try {
+        const data=await api('/slots'); if(!$('slotsDialog').open) return;
+        const slots=(data.slots || []).filter(slot=>safeDate(slot.start));
+        message('slotsStatus',slots.length?'':'Aktuell sind keine Ersatztermine verfügbar. Bitte melden Sie sich bei Farben Krista. Ihr bisheriger Termin bleibt unverändert.');
+        for(const slot of slots) {
+          const button=document.createElement('button'); button.type='button'; button.className='slot'; button.setAttribute('aria-pressed','false');
+          button.append(document.createTextNode(shortDateFormat.format(safeDate(slot.start)))); const time=document.createElement('span'); time.textContent=range(slot.start,slot.end); button.append(time);
+          button.addEventListener('click',()=>{if(busy)return; selectedStart=slot.start; $('slots').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button))); $('selectedSlot').textContent='Ihre Auswahl: '+shortDateFormat.format(safeDate(slot.start))+', '+range(slot.start,slot.end); $('confirmReschedule').disabled=false;}); $('slots').append(button);
+        }
+      } catch(error) { message('slotsStatus',error.message,true); }
+    }
+    $('reschedule').addEventListener('click',openSlots); $('cancelChooseNew').addEventListener('click',openSlots);
+    $('confirmReschedule').addEventListener('click',()=>{
+      if(!selectedStart)return; run($('confirmReschedule'),'slotsStatus',async()=>{
+        await api('/reschedule',{method:'POST',body:JSON.stringify({start:selectedStart})}); await refresh(); $('slotsDialog').close(); message('pageStatus','Ihr neuer Termin ist gebucht. Die bisherigen Unterlagen bleiben Ihrem Termin zugeordnet.');
+      });
+    });
+    api('/session',{},true).then(render).catch(error=>{ if(!appointment && error.status!==401) message('loginStatus',error.message,true); });
+  })();
+  </script>
+</body>
+</html>

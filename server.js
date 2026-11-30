@@ -1873,6 +1873,17 @@ const kristineOutlook = installOutlookCalendar(app, {
   logger: console,
 });
 console.log("✅ KRISTINE Outlook-Kalender registriert");
+// KRISTERMIN stays isolated until the eTermin/Outlook bridge and messaging
+// templates are configured and verified. Existing booking remains authoritative.
+if (process.env.KRISTERMIN_PORTAL_ENABLED === "true") {
+  require("./kristermin-routes").registerKristermin(app, {
+    dataDir: DATA_DIR,
+    publicBaseUrl: PUBLIC_BASE_URL,
+    requireAdmin,
+    config: { ...require('./kristermin-config').bookingConfig, credentialKey: process.env.KRISTERMIN_CREDENTIAL_KEY, enabled: false },
+    startWorker: false,
+  });
+}
 camperProject.connectMailbox(kristineOutlook.accessToken);
 installKristineSharedMailbox(app, {
   dataDir: DATA_DIR,
