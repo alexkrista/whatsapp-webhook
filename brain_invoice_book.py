@@ -289,6 +289,10 @@ class InvoiceBook:
         local_docs = {x["docId"] for x in rows if x["source"] == "KRISTINE" and x.get("docId")}
         rows = [x for x in rows if x["source"] == "KRISTINE" or not x.get("docId") or x["docId"] not in local_docs]
         rows = self._with_creditor_details(self._with_bank_status(rows))
+        originals = [row["amount"] for row in rows]
+        self.store.credit_overlay(rows)
+        for row, original in zip(rows, originals):
+            row["amount"] = original
         rows.sort(key=lambda x: (str(x.get("invoiceDate") or ""), str(x.get("supplier") or "").lower()), reverse=True)
         return self.add_numbers(rows[:10000])
 
