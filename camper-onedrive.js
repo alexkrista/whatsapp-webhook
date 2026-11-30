@@ -67,7 +67,16 @@ function registerOneDrive(router,{store,dir,accessToken,fetch:request,wrap,assig
   const f=(await store.read()).files.find(f=>f.id===req.params.id&&f.storage==='onedrive');if(!f)return res.sendStatus(404);
   const data=await client().graph('/drives/'+enc(f.driveId)+'/items/'+enc(f.itemId)+'/thumbnails');const url=data.value?.[0]?.medium?.url||data.value?.[0]?.small?.url;if(!url||!/^https:\/\//i.test(url))return res.sendStatus(404);res.set('Referrer-Policy','no-referrer');res.redirect(302,url);
  }));
- async function download(f,res){const item=await client().graph('/drives/'+enc(f.driveId)+'/items/'+enc(f.itemId));const url=item['@microsoft.graph.downloadUrl'];if(!url||!/^https:\/\//i.test(url))throw Error('OneDrive stellt gerade keinen Download bereit. Bitte in OneDrive öffnen.');res.set('Referrer-Policy','no-referrer');res.redirect(302,url);}
- return {download};
+ async function downloadUrl(f){const item=await client().graph('/drives/'+enc(f.driveId)+'/items/'+enc(f.itemId));const url=item['@microsoft.graph.downloadUrl'];if(!url||!/^https:\/\//i.test(url))throw Error('OneDrive stellt gerade keinen Download bereit. Bitte in OneDrive öffnen.');return url;}
+ async function download(f,res){const url=await downloadUrl(f);res.set('Referrer-Policy','no-referrer');res.redirect(302,url);}
+ async function readDocument(f,limit){
+  if(f.size>limit)throw Error('Dieser Beleg ist für die automatische Erkennung zu groß.');
+  const response=await (request||fetch)(await downloadUrl(f),{signal:AbortSignal.timeout(25000)});
+  if(!response.ok||!response.body)throw Error('Der OneDrive-Beleg konnte nicht geladen werden.');
+  const chunks=[];let size=0;
+  for await(const chunk of response.body){size+=chunk.length;if(size>limit)throw Error('Dieser Beleg ist für die automatische Erkennung zu groß.');chunks.push(chunk);}
+  return Buffer.concat(chunks);
+ }
+ return {download,readDocument};
 }
 module.exports={createOneDrive,registerOneDrive,LOCAL_LIMIT};

@@ -227,16 +227,39 @@ function registerCamper(app,options={}){
    const file=(await store.read()).files.find(f=>f.id===req.params.id);
    if(!file)return res.sendStatus(404);
    if(file.previewDisk)return res.type('image/jpeg').sendFile(path.join(dir,'files',file.previewDisk));
-   if(file.category!=='rechnung'||file.storage==='onedrive'||!file.disk||
+   if(!['rechnung','vorkasse'].includes(file.category)||file.storage==='onedrive'||!file.disk||
       !['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type))return res.sendStatus(404);
    let image;
    try{image=await invoiceThumbnail(file);}catch{return res.sendStatus(422);}
    res.set('Cache-Control','private, no-cache').type('image/jpeg').send(image);
  }));
+ let activeScan=null;
+ router.post('/api/files/:id/read-payment',wrap(async(req,res)=>{
+   const file=(await store.read()).files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
+   if(!file)return res.sendStatus(404);
+   if(file.paymentTerms)return res.json({state:await store.read(),ready:true});
+   if(!['application/pdf','image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Bitte einen PDF- oder Bildbeleg verwenden.');
+   const limit=25*1024*1024;
+   if(file.size>limit)throw Error('Für die Erkennung bitte einen Beleg unter 25 MB verwenden.');
+   if(activeScan&&activeScan.id!==file.id)return res.status(429).json({error:'Ein anderer Beleg wird gerade gelesen. Bitte gleich nochmals versuchen.'});
+   async function scan(){
+     const bytes=file.storage==='onedrive'?await oneDrive.readDocument(file,limit):await fsp.readFile(path.join(dir,'files',path.basename(file.disk)));
+     const extraction=await require('./camper-invoice-reader').readInvoice(bytes,file.type);
+     if(!extraction.ready)return extraction;
+     const saved=await store.update(s=>{
+       const current=s.files.find(f=>f.id===file.id);
+       if(!current||current.version!==file.version)throw Object.assign(Error('Der Beleg wurde inzwischen geändert. Bitte aktualisieren.'),{status:409});
+       current.paymentTerms=extraction.terms;current.version=(current.version||1)+1;
+     });
+     return {ready:true,state:saved};
+   }
+   if(!activeScan){activeScan={id:file.id,promise:scan().finally(()=>{activeScan=null;})};}
+   res.json(await activeScan.promise);
+ }));
  router.put('/api/files/:id/payment-terms',wrap(async(req,res)=>{
   const terms=require('./camper-payment-qr').invoiceTerms(req.body);
   const saved=await store.update(s=>{
-   const f=s.files.find(f=>f.id===req.params.id&&f.category==='rechnung');
+   const f=s.files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
    if(!f)throw Error('Rechnung fehlt.');
    if((f.version||1)!==req.body.version)throw Object.assign(Error('Rechnung wurde inzwischen geändert. Bitte neu laden.'),{status:409});
    f.paymentTerms=terms;f.version=(f.version||1)+1;
@@ -245,7 +268,7 @@ function registerCamper(app,options={}){
  }));
  router.get('/api/files/:id/payment-qr',wrap(async(req,res)=>{
   const [s,b]=await Promise.all([store.read(),bankStore.read()]);
-  const file=s.files.find(f=>f.id===req.params.id&&f.category==='rechnung');
+  const file=s.files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
   if(!file)return res.sendStatus(404);
   const {camperFinance}=require('./camper-public/finance');
   const payment=camperFinance(s,b.manTge).invoiceDue.get(file.id);
@@ -295,7 +318,7 @@ function registerCamper(app,options={}){
  }catch(e){await fsp.unlink(temp).catch(()=>{});await fsp.unlink(target).catch(()=>{});throw e;}
  }));
 
- const fileCategories=['plan','angebot','rechnung','sonstiges','idee','mail'];
+ const fileCategories=['plan','angebot','vorkasse','rechnung','sonstiges','idee','mail'];
  function fileAssignment(b,s){const category=fileCategories.includes(b.category)?b.category:'plan';const purchaseId=String(b.purchaseId||'');if(purchaseId&&!s.purchases.some(p=>p.id===purchaseId))throw Error('Einkaufsvorgang fehlt.');return {category,purchaseId,vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both'};}
  router.post('/api/mailbox/messages/:id/attachments/:aid/import',wrap(async(req,res)=>{
  const bytesFile=await mailbox.attachment(req.params.id,req.params.aid);
