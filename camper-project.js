@@ -260,12 +260,12 @@ function registerCamper(app,options={}){
    if(!['application/pdf','image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Bitte einen PDF- oder Bildbeleg verwenden.');
    const limit=25*1024*1024;
    if(file.size>limit)throw Error('Für die Erkennung bitte einen Beleg unter 25 MB verwenden.');
-   if(activeScan&&activeScan.id!==file.id)return res.status(429).json({error:'Ein anderer Beleg wird gerade gelesen. Bitte gleich nochmals versuchen.'});
+   if(activeScan&&(activeScan.id!==file.id||activeScan.version!==file.version))return res.status(429).json({error:'Ein anderer Beleg wird gerade gelesen. Bitte gleich nochmals versuchen.'});
    async function scan(){
      const bytes=await readPayableFile(file,limit);
      return require('./camper-invoice-reader').readInvoice(bytes,file.type);
    }
-   if(!activeScan)activeScan={id:file.id,promise:scan().finally(()=>{activeScan=null;})};
+   if(!activeScan)activeScan={id:file.id,version:file.version,promise:scan().finally(()=>{activeScan=null;})};
    const extraction=await activeScan.promise;
    if(previewOnly||!extraction.ready)return res.json(extraction);
    if(terms)return res.json({...extraction,ready:false,issues:['Ergänzte Angaben bitte mit dem Original prüfen und speichern.']});
@@ -329,6 +329,7 @@ function registerCamper(app,options={}){
  if(size>MAX_FILE)throw Object.assign(Error('Dateien über 10 MB werden automatisch in OneDrive gespeichert. Bitte OneDrive verbinden.'),{status:413});
  if(!size)throw Error('Datei ist leer.');
  if(type==='application/zip'&&b.subarray(0,2).toString()!=='PK'||type==='application/pdf'&&!b.subarray(0,5).equals(Buffer.from('%PDF-'))||type==='image/jpeg'&&!(b[0]===255&&b[1]===216)||type==='image/png'&&b.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||type==='image/webp'&&b.subarray(8,12).toString()!=='WEBP'||['.mp4','.mov'].includes(ext)&&b.subarray(4,8).toString()!=='ftyp'||ext==='.webm'&&b.subarray(0,4).toString('hex')!=='1a45dfa3')throw Error('Dateiinhalt passt nicht zum Dateityp.');
+ if(type==='application/pdf'&&['rechnung','vorkasse'].includes(req.query.category)) await require('./camper-receipt-intake').checkPortfolio(await fsp.readFile(temp));
  await fsp.rename(temp,target);
  const result=await store.update(s=>{
  const assignment=fileAssignment({...req.query,category:ext==='.eml'?'mail':req.query.category},s),now=new Date().toISOString();
@@ -338,6 +339,7 @@ function registerCamper(app,options={}){
  }catch(e){await fsp.unlink(temp).catch(()=>{});await fsp.unlink(target).catch(()=>{});throw e;}
  }));
 
+ require('./camper-receipt-intake').registerReceiptIntake(router,{express,wrap,store,dir,mailbox:()=>mailbox,assignment:fileAssignment});
  const fileCategories=['plan','angebot','vorkasse','rechnung','sonstiges','idee','mail'];
  function fileAssignment(b,s){const category=fileCategories.includes(b.category)?b.category:'plan';const purchaseId=String(b.purchaseId||'');if(purchaseId&&!s.purchases.some(p=>p.id===purchaseId))throw Error('Einkaufsvorgang fehlt.');return {category,purchaseId,...(b.supplier!==undefined?{supplier:receiptSupplier(b.supplier)}:{}),vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both'};}
  router.post('/api/mailbox/messages/:id/attachments/:aid/import',wrap(async(req,res)=>{

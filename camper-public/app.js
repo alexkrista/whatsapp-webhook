@@ -54,6 +54,7 @@
      ${!t?'<button type="button" data-read-payment="'+esc(f.id)+'">QR aus Beleg lesen</button>':''}
      ${t?.iban&&possibleAccountName(t.payee)&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div><div class="actions receipt-management">
      <button type="button" data-receipt-supplier="${esc(f.id)}">Lieferant ändern</button>
+     <button type="button" data-receipt-replace="${esc(f.id)}">Datei ersetzen</button>
      <button type="button" data-receipt-trash="${esc(f.id)}">Löschen</button></div></article>`;
   }
   const list=[...groups.values()].sort((a,b)=>a.key&&b.key?a.name.localeCompare(b.name,'de'):Number(!a.key)-Number(!b.key)).map(g=>
@@ -472,16 +473,34 @@
  }
  function renderMailbox(){const panel=$('#mailbox-panel');if(!panel)return;panel.innerHTML=mailboxLoading?'<p>Postfach wird abgerufen …</p>':mailboxError?`<p class="hint">${esc(mailboxError)}</p>${actor.admin?'<p><a href="/kristine#planning">Microsoft-Verbindung in KRISTINE öffnen</a></p>':''}`:`${mailboxTime?`<p class="muted">Abgerufen: ${esc(mailboxTime)}</p>`:''}${mailboxMessages.map(m=>`<div class="row"><div class="row-top"><div><strong>${esc(m.subject)}</strong><p>${esc(m.from.name||m.from.email)} · ${m.receivedAt?esc(new Date(m.receivedAt).toLocaleString('de-AT')):''}</p><p class="muted">${esc(m.preview.slice(0,180))}</p>${m.hasAttachments?'<span class="pill">Mit Anhängen</span>':''}</div><button data-cloudmail="${esc(m.id)}">Öffnen</button></div></div>`).join('')||'<p>Keine Mails im Posteingang.</p>'}`;}
  async function loadMailbox(){if(mailboxLoading)return;mailboxLoading=true;mailboxError='';renderMailbox();try{const result=await api('mailbox/messages?folder='+mailFolder);mailboxMessages=result.messages;mailboxTime=new Date().toLocaleString('de-AT');}catch(e){mailboxError=e.message;}finally{mailboxLoading=false;renderMailbox();}}
- async function openCloudMail(id){message('Mail wird geöffnet …');const m=await api('mailbox/messages/'+encodeURIComponent(id));cloudDetail=m;$('#preview').innerHTML=`<h2>${esc(m.subject)}</h2><button data-reply>Antworten</button><p><strong>Von:</strong> ${esc(m.from.name)} &lt;${esc(m.from.email)}&gt;</p><p><strong>An:</strong> ${esc(m.to.map(p=>p.email).join(', '))}</p>${m.cc.length?`<p><strong>CC:</strong> ${esc(m.cc.map(p=>p.email).join(', '))}</p>`:''}<p class="mail-body">${esc(m.body)}</p>${m.attachments.length?'<h3>Anhänge</h3>':''}${m.attachments.map((a,index)=>`<article class="row"><strong>${esc(a.name)}</strong> · ${Math.ceil(a.size/1024)} KB<div class="actions"><a target="_blank" rel="noopener noreferrer" href="${attachmentUrl(m.id,a.id)}">Öffnen / herunterladen ↗</a><button data-preview-attachment="${index}">Vorschau</button><button data-import-attachment="${index}">Ablegen in …</button></div></article>`).join('')}`;$('#viewer').showModal();message('');}
+ async function openCloudMail(id){message('Mail wird geöffnet …');const m=await api('mailbox/messages/'+encodeURIComponent(id));cloudDetail=m;$('#preview').innerHTML=`<h2>${esc(m.subject)}</h2><div class="actions"><button data-reply>Antworten</button><button type="button" data-mail-receipt>Als Beleg ablegen</button><a target="_blank" rel="noopener" href="/camper/api/mailbox/messages/${encodeURIComponent(m.id)}/receipt.pdf">Mail als PDF öffnen</a></div><p><strong>Von:</strong> ${esc(m.from.name)} &lt;${esc(m.from.email)}&gt;</p><p><strong>An:</strong> ${esc(m.to.map(p=>p.email).join(', '))}</p>${m.cc.length?`<p><strong>CC:</strong> ${esc(m.cc.map(p=>p.email).join(', '))}</p>`:''}<p class="mail-body">${esc(m.body)}</p>${m.attachments.length?'<h3>Anhänge</h3>':''}${m.attachments.map((a,index)=>`<article class="row"><strong>${esc(a.name)}</strong> · ${Math.ceil(a.size/1024)} KB<div class="actions"><a target="_blank" rel="noopener noreferrer" href="${attachmentUrl(m.id,a.id)}">Öffnen / herunterladen ↗</a><button data-preview-attachment="${index}">Vorschau</button><button data-import-attachment="${index}">Ablegen in …</button></div></article>`).join('')}`;$('#viewer').showModal();message('');}
  async function connectMicrosoft(forDrive=false){const r=await fetch('/kristine/api/outlook/login/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camperMailSend:true,camperDrive:forDrive})});const d=await r.json();if(!r.ok)throw Error(d.error||'Microsoft-Verbindung konnte nicht gestartet werden.');const panel=$('#ms-login');if(!panel)return;panel.innerHTML=`<div class="hint"><p>Mit <strong>alexander.krista@krista.at</strong> anmelden und die Microsoft-Freigabe bestätigen.</p><p>Code: <strong>${esc(d.userCode)}</strong></p><a href="https://microsoft.com/devicelogin" target="_blank" rel="noopener noreferrer">Microsoft-Anmeldung öffnen ↗</a><p>${forDrive?'Für die Dateiablage die Microsoft-Freigabe für OneDrive bestätigen. Dateien über 10 MB werden im Ordner Camperwerkstatt gespeichert.':'Für man@krista.at benötigt Alexander zusätzlich Lesezugriff und „Senden als“.'}</p><p id="ms-login-state">Warte auf die Anmeldung …</p></div>`;if(loginTimer)clearInterval(loginTimer);const end=Date.now()+Math.min(Number(d.expiresIn||900),900)*1000;let checking=false;loginTimer=setInterval(async()=>{if(checking)return;if(Date.now()>end){clearInterval(loginTimer);if($('#ms-login-state'))$('#ms-login-state').textContent='Code abgelaufen. Bitte erneut verbinden.';return;}checking=true;try{const r=await fetch('/kristine/api/outlook/login/poll',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:d.sessionId})});const p=await r.json();if(p.status==='connected'){clearInterval(loginTimer);if($('#ms-login-state'))$('#ms-login-state').textContent='Microsoft verbunden. Postfach wird geprüft …';if(forDrive){await loadDrive();render();message(driveStatus?.connected?'OneDrive ist verbunden.':driveStatus?.error||'Bitte Verbindung prüfen.',!driveStatus?.connected);}else await loadMailbox();}else if(!r.ok){clearInterval(loginTimer);if($('#ms-login-state'))$('#ms-login-state').textContent=p.error||'Anmeldung fehlgeschlagen.';}}catch(e){message(e.message,true);}finally{checking=false;}},Math.max(5,Number(d.interval||5))*1000);}
  function openCompose(reply){if($('#viewer').open)$('#viewer').close();editing={kind:'send',replyId:reply?.id||'',requestId:crypto.randomUUID()};const to=reply?(reply.replyTo.length?reply.replyTo:[reply.from]).map(p=>p.email).join(', '):'';$('#edit-form').innerHTML=`<h2>${reply?'Antworten':'Neue Mail'}</h2><p>Absender: <strong>man@krista.at</strong></p><label>An (mehrere mit Komma)<input name="to" type="text" value="${esc(to)}" ${reply?'readonly':'required'}></label>${reply?'':'<label>CC<input name="cc" type="text"></label>'}<label>Betreff<input name="subject" required maxlength="300" value="${reply?esc(/^re:/i.test(reply.subject)?reply.subject:'Re: '+reply.subject):''}" ${reply?'readonly':''}></label><label>Nachricht<textarea name="text" required style="min-height:180px"></textarea></label><label>Anhänge vom Gerät (zusammen max. 2 MB)<input type="file" name="sendFiles" multiple></label><label>Projektdateien anhängen<select name="projectFiles" multiple>${state.files.filter(f=>f.storage!=='onedrive').map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label><div class="actions"><button class="primary" type="submit">Von man@krista.at senden</button><button type="button" data-close>Abbrechen</button></div>`;$('#editor').showModal();}
  async function sendComposer(form,b){const files=Array.from(form.elements.sendFiles.files);if(files.reduce((n,f)=>n+f.size,0)>2*1024*1024)throw Error('Anhänge zusammen maximal 2 MB.');const attachments=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Anhang konnte nicht gelesen werden.'));reader.onload=()=>resolve({name:file.name,contentBytes:String(reader.result).split(',')[1]});reader.readAsDataURL(file);})));await api('mailbox/send',{method:'POST',body:{to:b.to,cc:b.cc,subject:b.subject,text:b.text,replyId:editing.replyId,requestId:editing.requestId,attachments,projectFiles:Array.from(form.elements.projectFiles.selectedOptions).map(o=>o.value)}});$('#editor').close();mailFolder='sentitems';message('An Microsoft zum Versand übergeben.');await loadMailbox();}
  function options(vals,selected){return vals.map(v=>`<option value="${v}" ${v===selected?'selected':''}>${labels[v]||v}</option>`).join('');}
  function field(name,label,value='',type='text',required=false){return `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} ${type==='number'?'min="0.01" step="0.01"':''}></label>`;}
+ function mailboxReceiptForm(mail){
+  editing={kind:'mail-receipt',row:mail};
+  $('#viewer').close();
+  $('#edit-form').innerHTML=`<h2>Mail als PDF-Beleg ablegen</h2><p>${esc(mail.subject)}</p>
+    <label>Belegart<select name="category" required><option value="">Bitte auswählen</option><option value="vorkasse">Auftrag / Vorkasse</option><option value="rechnung">Rechnung / Schlussrechnung</option></select></label>
+    <label>Camper<select name="vehicle" required><option value="">Camper wählen</option>${options(['egon','elio'],vehicle)}</select></label>
+    <label>Lieferant (optional)<input name="supplier" maxlength="160" list="receipt-suppliers"></label>${supplierSuggestions()}
+    <div class="actions"><button type="submit" class="primary">Beleg speichern</button><button type="button" data-close>Abbrechen</button></div>`;
+  $('#editor').showModal();message('');
+ }
+ function replaceReceiptForm(file){
+  editing={kind:'replace-receipt',row:file};
+  $('#edit-form').innerHTML=`<h2>Belegdatei ersetzen</h2><p>${esc(file.name)}</p>
+    <label>Neue PDF-Datei oder Outlook-Mail (.msg)<input type="file" name="file" accept=".pdf,.msg" required></label>
+    <p>Die neue Datei übernimmt die Zuordnungen im Kassenbuch. Zahlungsdaten werden aus dem neuen Beleg gelesen.</p>
+    <div class="actions"><button type="submit" class="primary">Datei ersetzen</button><button type="button" data-close>Abbrechen</button></div>`;
+  $('#editor').showModal();message('');
+ }
  function openReceiptUpload(kind){
   const form=$('#edit-form'), assignments=new Map();
   editing={kind,row:null,assignments};
-  form.innerHTML=`<h2>Belege ablegen</h2><label>Dateien auswählen<input name="file" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label>
+  form.innerHTML=`<h2>Belege ablegen</h2><label>PDF, Bild oder Outlook-Mail (.msg) auswählen<input name="file" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.msg"></label>
    <div data-receipt-choices></div>${supplierSuggestions()}
    <label>Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>${state.purchases.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.title)+'</option>').join('')}</select></label>
    <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button></div>`;
@@ -536,6 +555,8 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
  document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.receiptSupplier){
   editSupplier(state.files.find(f=>f.id===b.dataset.receiptSupplier));
+ }else if(b.hasAttribute('data-mail-receipt')){mailboxReceiptForm(cloudDetail);
+ }else if(b.dataset.receiptReplace){replaceReceiptForm(state.files.find(f=>f.id===b.dataset.receiptReplace));
  }else if(b.dataset.receiptTrash||b.dataset.receiptRestore){
   const restore=!!b.dataset.receiptRestore;
   const f=(restore?state.receiptTrash:state.files).find(f=>f.id===(b.dataset.receiptRestore||b.dataset.receiptTrash));
@@ -553,6 +574,20 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='receipt-supplier'){
   state=await api('files/'+encodeURIComponent(row.id)+'/supplier',{method:'PUT',body:{version:row.version||1,supplier:b.supplier.trim()}});
   $('#editor').close();render();message('Lieferant gespeichert.');return;
+ }if(kind==='mail-receipt'||kind==='replace-receipt'){
+  let saved;
+  if(kind==='mail-receipt'){
+   state=await api('mailbox/messages/'+encodeURIComponent(row.id)+'/receipt',{method:'POST',body:b,timeout:120000});
+   saved=state.files.find(f=>f.sourceMessage===row.id&&!f.sourceAttachment);
+  }else{
+   const file=e.target.elements.file.files[0];
+   if(!file||file.size>LOCAL_LIMIT)throw Error('Bitte eine PDF-Datei oder Outlook-Mail bis 10 MB auswählen.');
+   state=await api('files/'+encodeURIComponent(row.id)+'/replace?'+new URLSearchParams({name:file.name,version:row.version||1}),{method:'PUT',raw:true,headers:{'Content-Type':'application/octet-stream'},body:file});
+   saved=state.files.find(f=>f.id===row.id);
+  }
+  $('#editor').close();render();message('Beleg gespeichert.');
+  if(saved)await scanInvoice(saved);
+  return;
  }if(kind==='invoice-terms'){
  const file=state.files.find(f=>f.id===row.id);
  state=await api('files/'+encodeURIComponent(file.id)+'/payment-terms',{method:'PUT',body:{version:row.version||1,totalMinor:Math.round(Number(b.invoiceTotal)*100),payableMinor:b.invoicePayable?Math.round(Number(b.invoicePayable)*100):null,payee:b.payee,iban:b.iban,bic:b.bic,reference:b.reference}});
@@ -569,22 +604,25 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
 const files=pendingFiles.length?pendingFiles.slice():Array.from(e.target.elements.file.files);
 const beforeFiles=new Set(state.files.map(f=>f.id));
 if(!files.length)throw Error('Bitte Dateien auswählen.');
-const invalid=files.find(f=>f.size>250*1024**3||!(kind==='upload-mail'?/\.eml$/i:kind==='upload-idea'?/\.(jpg|jpeg|png|webp|pdf|mp4|webm|mov|zip)$/i:/\.(jpg|jpeg|png|webp|pdf|skp|zip)$/i).test(f.name));
+const receiptUpload=kind==='upload-invoice'||kind==='upload-advance';
+const invalid=files.find(f=>f.size>250*1024**3||!(receiptUpload?/\.(msg|jpg|jpeg|png|webp|pdf)$/i:kind==='upload-mail'?/\.eml$/i:kind==='upload-idea'?/\.(jpg|jpeg|png|webp|pdf|mp4|webm|mov|zip)$/i:/\.(jpg|jpeg|png|webp|pdf|skp|zip)$/i).test(f.name));
 if(invalid)throw Error('Unzulässige Datei oder größer als 250 GB: '+invalid.name);
 pendingFiles=files.slice();
-let count=0;
+let count=0,mailReceiptId='';
 while(pendingFiles.length){const file=pendingFiles[0],selection=editing.assignments?.get(file);
 const assignment=selection?{...b,category:selection.category.value,vehicle:selection.vehicle.value,supplier:selection.supplier.value.trim()}:b;
 if(['rechnung','vorkasse'].includes(assignment.category)&&!['egon','elio'].includes(assignment.vehicle))throw Error('Für diesen Beleg bitte Egon oder Elio auswählen.');
 message('Upload '+file.name+' …');
+const outlook=receiptUpload&&/\.msg$/i.test(file.name);
+if(outlook&&file.size>LOCAL_LIMIT)throw Error('Outlook-Mail für die PDF-Konvertierung bitte bis 10 MB wählen.');
 if(file.size>LOCAL_LIMIT){state=await uploadCloud(file,assignment);pendingFiles.shift();count++;continue;}
 const q=new URLSearchParams({name:file.name,vehicle:assignment.vehicle,version:b.version||'',modelUrl:b.modelUrl||'',purchaseId:b.purchaseId||uploadPurchase,category:assignment.category||'plan',supplier:assignment.supplier||''});
-state=await api('files?'+q,{method:'POST',raw:true,headers:{'Content-Type':'application/octet-stream'},body:file});
-await attachAutoPreview(file,state.files.at(-1));
+state=await api((outlook?'receipts/from-msg?':'files?')+q,{method:'POST',raw:true,headers:{'Content-Type':'application/octet-stream'},body:file});
+if(outlook)mailReceiptId=state.files.at(-1).id;else await attachAutoPreview(file,state.files.at(-1));
 pendingFiles.shift();count++;}
 uploadPurchase='';
 if(files.length===1){
- const added=state.files.filter(f=>!beforeFiles.has(f.id)&&payableFile(f)&&f.name===files[0].name);
+ const added=state.files.filter(f=>!beforeFiles.has(f.id)&&payableFile(f)&&(f.id===mailReceiptId||f.name===files[0].name));
  if(added.length===1){$('#editor').close();render();await scanInvoice(added[0]);return;}
 }
 }else{if(['tasks','decisions'].includes(kind)){b.types=new FormData(e.target).getAll('types');if(!b.types.length)throw Error('Mindestens eine Eintragsart auswählen.');}if(kind==='costs'&&b.status==='einzahlung'){Object.assign(b,incomePayload(b,'EUR'));delete b.egonShare;}if(b.amount)b.amount=Number(b.amount);if(row)b.version=row.version;state=await api('items/'+kind+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body:b});}$('#editor').close();render();message('Gespeichert.');}catch(err){message(err.message,true);if(err.message.includes('inzwischen')){if(kind==='bank-row')await loadBank();await load();}}finally{busy=false;submit.disabled=false;submit.textContent=submitLabel;e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
