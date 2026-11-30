@@ -145,7 +145,13 @@ function registerCamper(app,options={}){
    }
    return row;
  }
- router.patch('/api/man-tge/rows/:id',wrap(async(req,res)=>{
+ // Keep receipt removal and cross-store bank assignments in the same order.
+ let receiptQueue=Promise.resolve();
+ function receiptWrite(fn){return wrap((req,res)=>{
+  const job=receiptQueue.then(()=>fn(req,res));
+  receiptQueue=job.catch(()=>{});return job;
+ });}
+ router.patch('/api/man-tge/rows/:id',receiptWrite(async(req,res)=>{
    const {previous,payer,incomeEgonMinor,egonPercent,fileId,prepaymentId,displayLabel}=req.body||{};
    const {files}=await store.read();
    const saved=await bankStore.update(bank=>{
@@ -199,7 +205,7 @@ function registerCamper(app,options={}){
    });
    res.json({ok:true});
  }));
- router.put('/api/man-tge/beleg',wrap(async(req,res)=>{
+ router.put('/api/man-tge/beleg',receiptWrite(async(req,res)=>{
    const {id,fileId,previousFileId,kind}=req.body||{};
    if(!['rechnung','vorkasse'].includes(kind))throw Error('Ungültige Belegart.');
    const field=kind==='vorkasse'?'prepaymentId':'fileId';
@@ -333,7 +339,7 @@ function registerCamper(app,options={}){
  }));
 
  const fileCategories=['plan','angebot','vorkasse','rechnung','sonstiges','idee','mail'];
- function fileAssignment(b,s){const category=fileCategories.includes(b.category)?b.category:'plan';const purchaseId=String(b.purchaseId||'');if(purchaseId&&!s.purchases.some(p=>p.id===purchaseId))throw Error('Einkaufsvorgang fehlt.');return {category,purchaseId,vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both'};}
+ function fileAssignment(b,s){const category=fileCategories.includes(b.category)?b.category:'plan';const purchaseId=String(b.purchaseId||'');if(purchaseId&&!s.purchases.some(p=>p.id===purchaseId))throw Error('Einkaufsvorgang fehlt.');return {category,purchaseId,...(b.supplier!==undefined?{supplier:receiptSupplier(b.supplier)}:{}),vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both'};}
  router.post('/api/mailbox/messages/:id/attachments/:aid/import',wrap(async(req,res)=>{
  const bytesFile=await mailbox.attachment(req.params.id,req.params.aid);
  const snap=await store.read();fileAssignment(req.body,snap);
@@ -344,6 +350,37 @@ function registerCamper(app,options={}){
  if(duplicate)throw Object.assign(Error('Dieser Anhang wurde bereits abgelegt. Du findest ihn unter Pläne & Dateien.'),{status:409});
  s.files.push({id,disk,name:bytesFile.name,type:bytesFile.type,size:bytesFile.bytes.length,...fileAssignment(req.body,s),version:1,sourceMessage:req.params.id,sourceAttachment:req.params.aid,created:new Date().toISOString(),by:req.camperActor.name,versionLabel:''});
  }));}catch(e){await fsp.unlink(path.join(dir,'files',disk));throw e;}
+ }));
+ function receiptSupplier(raw){
+  if(typeof raw!=='string'||raw.length>160)throw Error('Lieferantenname ungültig.');
+  return raw.trim().replace(/\s+/g,' ');
+ }
+ router.put('/api/files/:id/supplier',wrap(async(req,res)=>{
+  res.json(await store.update(s=>{
+   const f=s.files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
+   if(!f)throw Object.assign(Error('Beleg fehlt.'),{status:404});
+   if((f.version||1)!==req.body.version)throw Object.assign(Error('Beleg geändert. Bitte aktualisieren.'),{status:409});
+   f.supplier=receiptSupplier(req.body.supplier);f.version=(f.version||1)+1;
+  }));
+ }));
+ router.post('/api/files/:id/trash',receiptWrite(async(req,res)=>{
+  const {restore,version}=req.body;
+  if(typeof restore!=='boolean')throw Error('Aktion ungültig.');
+  const bank=restore?null:await bankStore.read();
+  res.json(await store.update(s=>{
+   s.receiptTrash||=[];
+   const from=restore?s.receiptTrash:s.files,to=restore?s.files:s.receiptTrash;
+   const index=from.findIndex(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
+   if(index<0)throw Object.assign(Error('Beleg nicht gefunden. Bitte aktualisieren.'),{status:404});
+   const f=from[index];
+   if((f.version||1)!==version)throw Object.assign(Error('Beleg geändert. Bitte aktualisieren.'),{status:409});
+   if(!restore){
+    const linked=row=>row.fileId===f.id||row.prepaymentId===f.id;
+    if(s.costs.some(linked)||s.ideas.some(linked)||(bank.manTge?.rows||[]).some(linked)||f.purchaseId)
+     throw Error('Dieser Beleg ist schon zugeordnet. Bitte zuerst die Zuordnung lösen.');
+   }
+   from.splice(index,1);f.version=(f.version||1)+1;to.push(f);
+  }));
  }));
  router.patch('/api/files/:id',wrap(async(req,res)=>res.json(await store.update(s=>{
  const f=s.files.find(f=>f.id===req.params.id);if(!f)throw Error('Datei fehlt.');

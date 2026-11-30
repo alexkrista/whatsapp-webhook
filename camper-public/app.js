@@ -15,25 +15,58 @@
  const payableFile=f=>['rechnung','vorkasse'].includes(f.category);
  const linkedFiles=id=>state.files.filter(f=>f.purchaseId===id).map(file).join('');
  function ideaCard(r){const f=state.files.find(f=>f.id===r.fileId),url=safeLink(r.url),img=f?.type.startsWith('image/')?'/camper/api/files/'+f.id:safeLink(r.imageUrl);return '<article class="panel idea-card">'+(f?.storage==='onedrive'||f?.previewDisk?cloudPreview(f):f?.type.startsWith('video/')?'<video class="idea-image" controls preload="metadata" src="/camper/api/files/'+f.id+'"></video>':img?'<img class="idea-image" loading="lazy" referrerpolicy="no-referrer" src="'+esc(img)+'" alt="">':'<div class="idea-placeholder">💡 Inspiration</div>')+'<h3>'+esc(r.title)+'</h3>'+tags(r)+'<p>'+esc(r.topic)+'</p><p>'+esc(r.notes)+'</p><div class="actions">'+(url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">Original-Link öffnen ↗</a>':'')+(f?'<a href="/camper/api/files/'+f.id+'?download=1">Original herunterladen</a><button data-preview-add="'+f.id+'">Vorschaubild hinzufügen</button>':'')+'<button data-edit="ideas" data-id="'+r.id+'">Bearbeiten</button><button data-from-idea="'+r.id+'" data-target="tasks">Aufgabe / Entscheidung</button><button data-from-idea="'+r.id+'" data-target="purchases">Anfrage erstellen</button>'+wa(r,'ideas')+'</div></article>';}
+ const supplierKey=value=>value.trim().replace(/\s+/g,' ').normalize('NFC').toLocaleLowerCase('de');
+ const closedSuppliers=new Set();
+ function supplierSuggestions(){
+  const names=new Map();
+  for(const item of [...state.files,...state.purchases]){
+   if(item.supplier)names.set(supplierKey(item.supplier),item.supplier);
+  }
+  return '<datalist id="receipt-suppliers">'+[...names.values()].sort((a,b)=>a.localeCompare(b,'de')).map(s=>'<option value="'+esc(s)+'"></option>').join('')+'</datalist>';
+ }
+ function editSupplier(file){
+  editing={kind:'receipt-supplier',row:file};
+  $('#edit-form').innerHTML=`<h2>Lieferant zuordnen</h2><p>${esc(file.name)}</p>
+   <label>Lieferant<input name="supplier" list="receipt-suppliers" maxlength="160" value="${esc(file.supplier||state.purchases.find(p=>p.id===file.purchaseId)?.supplier||'')}" autocomplete="off"></label>
+   ${supplierSuggestions()}<div class="actions"><button type="submit" class="primary">Speichern</button><button type="button" data-close>Abbrechen</button></div>`;
+  $('#editor').showModal();message('');
+ }
  function invoiceCollection(){
   const purchases=new Map(state.purchases.map(p=>[p.id,p]));
   const files=rows('files').filter(payableFile).slice().reverse();
   const {invoiceDue}=camperFinance(state,bank,vehicle);
-  const list=files.map(f=>{
+  const groups=new Map();
+  for(const f of files){
+   const name=(f.supplier||purchases.get(f.purchaseId)?.supplier||'').trim(),key=supplierKey(name);
+   if(!groups.has(key))groups.set(key,{key,name,files:[]});
+   groups.get(key).files.push(f);
+  }
+  function card(f){
    const p=purchases.get(f.purchaseId),due=invoiceDue.get(f.id),t=f.paymentTerms;
    const endpoint=f.storage==='onedrive'&&!f.previewDisk?'cloud-thumbnail':'preview';
    const src='/camper/api/files/'+encodeURIComponent(f.id)+'/'+endpoint+'?v='+encodeURIComponent(f.version||1);
    return `<article class="panel invoice-card"><button type="button" class="invoice-open" data-view="${esc(f.id)}" aria-label="${esc(f.name)} öffnen">
     <span class="invoice-preview"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""><span hidden>Beleg öffnen</span></span>
-    <strong>${esc(f.name)}</strong></button>${tags(f)} ${f.category==='vorkasse'?'<span class="pill">Vorkasse</span>':''}
+    <strong>${esc(f.name)}</strong></button><select class="receipt-vehicle" data-receipt-vehicle="${esc(f.id)}" aria-label="Camper für ${esc(f.name)}"><option value="" disabled ${['egon','elio'].includes(f.vehicle)?'':'selected'}>Camper wählen</option>${options(['egon','elio'],f.vehicle)}</select> <button type="button" class="pill receipt-category" data-organize-file="${esc(f.id)}" title="Ablage ändern" aria-label="Ablage ändern: ${f.category==='vorkasse'?'Vorkasse':'Rechnung'}">${f.category==='vorkasse'?'Vorkasse':'Rechnung'}</button>
     ${p?'<p class="muted">'+esc([p.supplier,p.title].filter(Boolean).join(' · '))+'</p>':''}
     ${due&&bank?`<p>${due.ambiguous?'Zahlung noch zuzuordnen':due.due?'Zu zahlen '+money(due.due/100):'Bezahlt'}</p>`:''}
     <div class="actions"><button type="button" data-invoice-terms="${esc(f.id)}">Zahlungsdaten</button>
      ${!t?'<button type="button" data-read-payment="'+esc(f.id)+'">QR aus Beleg lesen</button>':''}
-     ${t?.iban&&possibleAccountName(t.payee)&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div></article>`;
-  }).join('');
-  return '<section class="panel"><h2>Rechnungssammlung</h2><div id="advance-drop" class="drop-zone"><button type="button" data-action="upload-advance">Vorkasserechnung auswählen</button> oder hier hineinziehen für Zahlungs-QR</div><div class="actions"><button data-action="upload-invoice">+ Rechnung hochladen</button></div>'+
-   (list?'<div class="file-grid">'+list+'</div>':'<p class="muted">Keine Rechnungsbelege für diese Fahrzeugauswahl.</p>')+'</section>';
+     ${t?.iban&&possibleAccountName(t.payee)&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div><div class="actions receipt-management">
+     <button type="button" data-receipt-supplier="${esc(f.id)}">Lieferant ändern</button>
+     <button type="button" data-receipt-trash="${esc(f.id)}">Löschen</button></div></article>`;
+  }
+  const list=[...groups.values()].sort((a,b)=>a.key&&b.key?a.name.localeCompare(b.name,'de'):Number(!a.key)-Number(!b.key)).map(g=>
+   `<details class="supplier-group" data-supplier-group="${esc(g.key)}" ${closedSuppliers.has(g.key)?'':'open'}><summary>${esc(g.name||'Lieferant noch offen')} <small>· ${g.files.length} ${g.files.length===1?'Beleg':'Belege'}</small></summary><div class="file-grid">${g.files.map(card).join('')}</div></details>`).join('');
+  const trash=state.receiptTrash||[];
+  const recovery=trash.length?`<details class="supplier-group"><summary>Papierkorb · ${trash.length}</summary>${trash.map(f=>`<div class="row">${esc(f.name)} · ${esc(categoryLabels[f.category])} <button data-receipt-restore="${esc(f.id)}">Wiederherstellen</button></div>`).join('')}</details>`:'';
+
+  return `<section class="panel"><h2>Rechnungssammlung</h2>
+   <div class="receipt-drops">
+    <button type="button" id="invoice-drop" class="drop-zone" data-action="upload-invoice"><strong>Rechnung / Schlussrechnung</strong><span>Datei hineinziehen oder auswählen</span></button>
+    <button type="button" id="advance-drop" class="drop-zone" data-action="upload-advance"><strong>Auftrag / Vorkasse</strong><span>Datei hineinziehen oder auswählen</span></button>
+   </div>`+
+   (list||'<p class="muted">Keine Rechnungsbelege für diese Fahrzeugauswahl.</p>')+recovery+'</section>';
  }
  function purchaseCard(r){return '<article class="panel"><h3>'+esc(r.title)+'</h3>'+tags(r)+'<p><strong>'+({anfrage:'Anfrage',angebot:'Angebot',bestellung:'Auftrag / Bestellung',rechnung:'Rechnung'}[r.stage]||'Anfrage')+'</strong> · '+esc(r.supplier)+' · '+money(r.amount)+'</p><p>Rechnung: '+({offen:'Offen',teilbezahlt:'Teilweise bezahlt',bezahlt:'Bezahlt'}[r.payment]||'Offen')+' · bezahlt '+money(r.paidAmount||0)+(r.dueDate?' · fällig '+esc(r.dueDate):'')+'</p><p>'+esc(r.notes)+'</p><div class="actions"><button data-edit="purchases" data-id="'+r.id+'">Vorgang öffnen</button><button data-purchase-upload="'+r.id+'">Beleg hinzufügen</button>'+wa(r,'purchases')+'</div><div class="file-grid">'+linkedFiles(r.id)+'</div></article>';}
  function resolveLink(){const match=location.hash.match(/^#(tasks|decisions|ideas|purchases)\/([^/]+)$/);if(!match)return;const kind=match[1],row=state[kind].find(r=>r.id===decodeURIComponent(match[2]));if(!row){message('Der verlinkte Eintrag ist nicht mehr vorhanden.',true);return;}page={tasks:'Aufgaben',decisions:'Entscheidungen',ideas:'Ideen & Inspiration',purchases:'Budget & Einkauf'}[kind];vehicle='all';$('#vehicle').value='all';render();openEditor(kind,row);}
@@ -42,7 +75,23 @@
  function optionsForCategories(){return [['all','Alle Anlagen'],...Object.entries(categoryLabels).filter(([k])=>!['mail','idee'].includes(k))].map(([k,v])=>'<option value="'+k+'" '+(fileCategory===k?'selected':'')+'>'+v+'</option>').join('');}
  const categoryLabels={idee:'Ideen',plan:'Pläne',angebot:'Angebote',vorkasse:'Vorkasserechnungen',rechnung:'Rechnungen',sonstiges:'Sonstiges',mail:'Mail'};
  const attachmentUrl=(mid,aid)=>'/camper/api/mailbox/messages/'+encodeURIComponent(mid)+'/attachments/'+encodeURIComponent(aid);
- function organizeFile(row,attachment){editing={kind:attachment?'import-attachment':'file',row,attachment};$('#edit-form').innerHTML='<h2>'+ (attachment?'Mail-Anhang ablegen':'Datei verschieben')+'</h2><p>'+esc(row.name)+'</p><label>Ablage<select name="category">'+Object.entries(categoryLabels).filter(([k])=>!['mail','idee'].includes(k)).map(([k,v])=>'<option value="'+k+'" '+(row.category===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Camper<select name="vehicle">'+options(['both','egon','elio'],row.vehicle||(vehicle==='all'?'both':vehicle))+'</select></label><label>Zu Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>'+state.purchases.map(p=>'<option value="'+p.id+'" '+(row.purchaseId===p.id?'selected':'')+'>'+esc(p.title)+' · '+esc(labels[p.vehicle])+'</option>').join('')+'</select></label><p class="muted">'+(attachment?'Der Anhang wird in der Camperwerkstatt gespeichert. Das Original bleibt in der Mail.':'Die Datei erhält die gewählte Ablage; der Inhalt bleibt erhalten.')+'</p><div class="actions"><button type="submit" class="primary">Ablegen</button><button type="button" data-close>Abbrechen</button></div>';if(!$('#editor').open)$('#editor').showModal();}
+ function restrictReceiptVehicle(form){
+  const select=form.elements.vehicle;
+  const current=select.querySelector('option[value="both"]');
+  if(!current)return;
+  const receipt=['rechnung','vorkasse'].includes(form.elements.category?.value);
+  let prompt=select.querySelector('option[value=""]');
+  if(!prompt){
+   prompt=new Option('Camper wählen','');
+   select.prepend(prompt);
+  }
+  current.disabled=current.hidden=receipt;
+  prompt.disabled=prompt.hidden=!receipt;
+  select.required=receipt;
+  if(receipt&&select.value==='both')select.value='';
+  if(!receipt&&!select.value)select.value='both';
+ }
+ function organizeFile(row,attachment){editing={kind:attachment?'import-attachment':'file',row,attachment};$('#edit-form').innerHTML='<h2>'+ (attachment?'Mail-Anhang ablegen':'Datei verschieben')+'</h2><p>'+esc(row.name)+'</p><label>Ablage<select name="category">'+Object.entries(categoryLabels).filter(([k])=>!['mail','idee'].includes(k)).map(([k,v])=>'<option value="'+k+'" '+(row.category===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Camper<select name="vehicle">'+options(['both','egon','elio'],row.vehicle||(vehicle==='all'?'both':vehicle))+'</select></label><label>Zu Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>'+state.purchases.map(p=>'<option value="'+p.id+'" '+(row.purchaseId===p.id?'selected':'')+'>'+esc(p.title)+' · '+esc(labels[p.vehicle])+'</option>').join('')+'</select></label><p class="muted">'+(attachment?'Der Anhang wird in der Camperwerkstatt gespeichert. Das Original bleibt in der Mail.':'Die Datei erhält die gewählte Ablage; der Inhalt bleibt erhalten.')+'</p><div class="actions"><button type="submit" class="primary">Ablegen</button><button type="button" data-close>Abbrechen</button></div>';restrictReceiptVehicle($('#edit-form'));if(!$('#editor').open)$('#editor').showModal();}
 
  function message(text,error=false){$('#message').textContent=text;$('#message').className=error?'error':'';const dialog=$('#editor');if(dialog?.open){let status=$('#editor-status');if(!status){status=document.createElement('p');status.id='editor-status';status.setAttribute('aria-live','polite');const form=$('#edit-form');form.insertBefore(status,form.querySelector('.actions'));}status.textContent=text;status.className='editor-status'+(error?' error':'');status.setAttribute('role',error?'alert':'status');}}
 
@@ -180,7 +229,7 @@
  function cloudPreview(r){return '<a class="plan-thumb cloud-thumb" target="_blank" rel="noopener noreferrer" href="/camper/api/files/'+r.id+'"><span>☁ OneDrive · '+esc(r.name.split('.').pop().toUpperCase())+'</span><img class="cloud-preview-image" loading="lazy" src="/camper/api/files/'+r.id+(r.previewDisk?'/preview':'/cloud-thumbnail')+'?v='+(r.version||1)+'" alt="Vorschau '+esc(r.name)+'"></a>';}
  async function uploadCloud(file,b){
  let pending=cloudUploads.get(file);
- if(!pending){const data=await api('onedrive/uploads',{method:'POST',body:{name:file.name,size:file.size,vehicle:b.vehicle,category:b.category,version:b.version,modelUrl:b.modelUrl,purchaseId:b.purchaseId||uploadPurchase}});pending={...data,offset:0};cloudUploads.set(file,pending);}
+ if(!pending){const data=await api('onedrive/uploads',{method:'POST',body:{name:file.name,size:file.size,vehicle:b.vehicle,category:b.category,supplier:b.supplier||'',version:b.version,modelUrl:b.modelUrl,purchaseId:b.purchaseId||uploadPurchase}});pending={...data,offset:0};cloudUploads.set(file,pending);}
  if(pending.failed){try{state=await api('onedrive/uploads/'+pending.id+'/complete',{method:'POST',body:{itemId:pending.itemId}});await attachAutoPreview(file,state.files.find(f=>f.id===pending.id));cloudUploads.delete(file);return state;}catch{}const status=await fetch(pending.uploadUrl,{credentials:'omit'});if(status.status===404||status.status===410){cloudUploads.delete(file);throw Error('OneDrive-Upload abgelaufen. Bitte Speichern erneut wählen, um neu zu beginnen.');}if(!status.ok)throw Error('Uploadstatus nicht erreichbar. Bitte Speichern erneut wählen.');const data=await status.json();pending.offset=Number(data.nextExpectedRanges?.[0]?.split('-')[0]||0);pending.failed=false;}
  try{
  while(pending.offset<file.size){const start=pending.offset,end=Math.min(start+10*1024*1024,file.size);message('OneDrive: '+file.name+' · '+Math.floor(start/file.size*100)+' % – bitte dieses Fenster offen lassen.');
@@ -429,7 +478,43 @@
  async function sendComposer(form,b){const files=Array.from(form.elements.sendFiles.files);if(files.reduce((n,f)=>n+f.size,0)>2*1024*1024)throw Error('Anhänge zusammen maximal 2 MB.');const attachments=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Anhang konnte nicht gelesen werden.'));reader.onload=()=>resolve({name:file.name,contentBytes:String(reader.result).split(',')[1]});reader.readAsDataURL(file);})));await api('mailbox/send',{method:'POST',body:{to:b.to,cc:b.cc,subject:b.subject,text:b.text,replyId:editing.replyId,requestId:editing.requestId,attachments,projectFiles:Array.from(form.elements.projectFiles.selectedOptions).map(o=>o.value)}});$('#editor').close();mailFolder='sentitems';message('An Microsoft zum Versand übergeben.');await loadMailbox();}
  function options(vals,selected){return vals.map(v=>`<option value="${v}" ${v===selected?'selected':''}>${labels[v]||v}</option>`).join('');}
  function field(name,label,value='',type='text',required=false){return `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} ${type==='number'?'min="0.01" step="0.01"':''}></label>`;}
- function openEditor(kind,row,copy=false){const appointment=kind==='appointment',cash=kind==='cash-entry';if(appointment)kind='tasks';if(cash)kind='costs';editing={kind,row:copy?null:row};let html='';if(kind==='user')html='<h2>Camper-Zugang anlegen</h2>'+field('name','Name','','text',true)+field('login','Benutzername','','text',true)+field('password','Passwort (mindestens 12 Zeichen)','','password',true);else if(kind==='budget')html='<h2>Budget festlegen</h2>'+field('egon','Budget Egon (€)',state.budget.egon,'number',true)+field('elio','Budget Elio (€)',state.budget.elio,'number',true);else {const upload=kind.startsWith('upload');html=`<h2>${cash?'Kassenbuch · Buchung':kind==='upload-advance'?'Vorkasserechnung für Zahlungs-QR':kind==='upload-invoice'?'Rechnung hochladen':upload?'Datei hochladen':copy===true?'Aufgabe kopieren & ändern':row?'Eintrag bearbeiten':'Neuer Eintrag'}</h2><label>Fahrzeug<select name="vehicle">${options(['both','egon','elio'],(copy===true&&row?.vehicle==='egon'?'elio':copy&&row?.vehicle==='elio'?'egon':row?.vehicle)||(vehicle==='all'?'both':vehicle))}</select></label>`;if(upload)html+=`<label>Datei · über 10 MB automatisch nach OneDrive<input name="file" type="file" multiple accept="${['upload-advance','upload-invoice'].includes(kind)?'.pdf,.jpg,.jpeg,.png,.webp':kind==='upload-mail'?'.eml':kind==='upload-idea'?'.jpg,.jpeg,.png,.webp,.pdf,.mp4,.webm,.mov,.zip':'.jpg,.jpeg,.png,.webp,.pdf,.skp,.zip'}" ${pendingFiles.length?'':'required'}></label>${pendingFiles.length?`<p>${pendingFiles.map(f=>esc(f.name)).join('<br>')}</p>`:''}`+'<label>Ablage<select name="category">'+Object.entries(categoryLabels).filter(([k])=>kind==='upload-advance'?k==='vorkasse':kind==='upload-invoice'?k==='rechnung':kind==='upload-mail'?k==='mail':kind==='upload-idea'?k==='idee':!['mail','idee'].includes(k)).map(([k,v])=>'<option value="'+k+'" '+((kind==='upload-idea'&&k==='idee')||(kind==='upload-mail'&&k==='mail')?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>'+state.purchases.map(p=>'<option value="'+p.id+'" '+(uploadPurchase===p.id?'selected':'')+'>'+esc(p.title)+'</option>').join('')+'</select></label>'+field('version','Planstand / Version')+field('modelUrl','SketchUp-/Trimble-Link zur 3D-Ansicht','','url');else{html+=field('title',kind==='mails'?'Betreff':'Bezeichnung',row?.title,'text',true);if(cash)html+='<label>Ein oder Aus<select name="status">'+
+ function openReceiptUpload(kind){
+  const form=$('#edit-form'), assignments=new Map();
+  editing={kind,row:null,assignments};
+  form.innerHTML=`<h2>Belege ablegen</h2><label>Dateien auswählen<input name="file" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label>
+   <div data-receipt-choices></div>${supplierSuggestions()}
+   <label>Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>${state.purchases.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.title)+'</option>').join('')}</select></label>
+   <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button></div>`;
+  function list(files){
+   pendingFiles=Array.from(files);
+   const area=form.querySelector('[data-receipt-choices]');
+   area.replaceChildren();
+   assignments.clear();
+   for(const file of pendingFiles){
+    const group=document.createElement('fieldset');
+    group.className='receipt-assignment';
+    const hint=receiptCategoryHint(file.name);
+    const expected=kind==='upload-invoice'?'rechnung':'vorkasse';
+    group.innerHTML=`<legend>${esc(file.name)}</legend>
+     <label>Rechnung oder Vorkasse?<select name="receiptCategory" required>
+      <option value="">Bitte auswählen</option><option value="rechnung">Rechnung / Schlussrechnung</option><option value="vorkasse">Auftrag / Vorkasse</option></select></label>
+     <label>Camper<select name="receiptVehicle" required><option value="">Camper wählen</option>${options(['egon','elio'],vehicle)}</select></label>
+     <label>Lieferant (optional)<input name="receiptSupplier" maxlength="160" list="receipt-suppliers"></label>`;
+    const category=group.querySelector('[name="receiptCategory"]'),assignedVehicle=group.querySelector('[name="receiptVehicle"]');
+    category.value=hint===expected?hint:'';
+    assignments.set(file,{category,vehicle:assignedVehicle,supplier:group.querySelector('[name="receiptSupplier"]')});
+    area.append(group);
+   }
+   form.elements.file.required=!pendingFiles.length;
+  }
+  form.elements.file.onchange=()=>list(form.elements.file.files);
+  list(pendingFiles);
+  if(!$('#editor').open)$('#editor').showModal();
+  message('');
+ }
+ function openEditor(kind,row,copy=false){
+  if(kind==='upload-advance'||kind==='upload-invoice')return openReceiptUpload(kind);
+  const appointment=kind==='appointment',cash=kind==='cash-entry';if(appointment)kind='tasks';if(cash)kind='costs';editing={kind,row:copy?null:row};let html='';if(kind==='user')html='<h2>Camper-Zugang anlegen</h2>'+field('name','Name','','text',true)+field('login','Benutzername','','text',true)+field('password','Passwort (mindestens 12 Zeichen)','','password',true);else if(kind==='budget')html='<h2>Budget festlegen</h2>'+field('egon','Budget Egon (€)',state.budget.egon,'number',true)+field('elio','Budget Elio (€)',state.budget.elio,'number',true);else {const upload=kind.startsWith('upload');html=`<h2>${cash?'Kassenbuch · Buchung':upload?'Datei hochladen':copy===true?'Aufgabe kopieren & ändern':row?'Eintrag bearbeiten':'Neuer Eintrag'}</h2><label>Fahrzeug<select name="vehicle">${options(['both','egon','elio'],(copy===true&&row?.vehicle==='egon'?'elio':copy&&row?.vehicle==='elio'?'egon':row?.vehicle)||(vehicle==='all'?'both':vehicle))}</select></label>`;if(upload)html+=`<label>Datei · über 10 MB automatisch nach OneDrive<input name="file" type="file" multiple accept="${kind==='upload-mail'?'.eml':kind==='upload-idea'?'.jpg,.jpeg,.png,.webp,.pdf,.mp4,.webm,.mov,.zip':'.jpg,.jpeg,.png,.webp,.pdf,.skp,.zip'}" ${pendingFiles.length?'':'required'}></label>${pendingFiles.length?`<p>${pendingFiles.map(f=>esc(f.name)).join('<br>')}</p>`:''}`+'<label>Ablage<select name="category">'+Object.entries(categoryLabels).filter(([k])=>kind==='upload-mail'?k==='mail':kind==='upload-idea'?k==='idee':!['mail','idee'].includes(k)).map(([k,v])=>'<option value="'+k+'" '+((kind==='upload-idea'&&k==='idee')||(kind==='upload-mail'&&k==='mail')?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>'+state.purchases.map(p=>'<option value="'+p.id+'" '+(uploadPurchase===p.id?'selected':'')+'>'+esc(p.title)+'</option>').join('')+'</select></label>'+field('version','Planstand / Version')+field('modelUrl','SketchUp-/Trimble-Link zur 3D-Ansicht','','url');else{html+=field('title',kind==='mails'?'Betreff':'Bezeichnung',row?.title,'text',true);if(cash)html+='<label>Ein oder Aus<select name="status">'+
  ['einzahlung','bezahlt'].map(v=>'<option value="'+v+'" '+(row?.status===v?'selected':'')+'>'+(v==='einzahlung'?'Ein':'Aus')+'</option>').join('')+'</select></label>';else if(['tasks','decisions','costs'].includes(kind))html+=`<label>Status<select name="status">${options(kind==='costs'?['geplant','bestellt','bezahlt','einzahlung']:['offen','in-arbeit','freigabe','erledigt'],copy?'offen':row?.status)}</select></label>`;if(['costs','hours'].includes(kind))html+=field('amount',kind==='hours'?'Stunden':'Betrag (€)',row?.amount,'number',true);
 if(kind==='costs')html+=depositFields(row);
 if(kind==='costs')html+='<label>Vorkasse / Zahlungsnachweis<select name="prepaymentId"><option value="">Ohne Beleg</option>'+state.files.map(f=>'<option value="'+esc(f.id)+'" '+(row?.prepaymentId===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label>';
@@ -445,11 +530,19 @@ if(kind==='ideas')html+='<input type="hidden" name="fileId" value="'+esc(row?.fi
 if(kind==='purchases')html+='<label>Stand<select name="stage">'+Object.entries({anfrage:'Anfrage',angebot:'Angebot',bestellung:'Auftrag / Bestellung',rechnung:'Rechnung'}).map(([v,t])=>'<option value="'+v+'" '+(row?.stage===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('supplier','Lieferant',row?.supplier)+field('amount','Gesamtbetrag (€)',row?.amount||0,'number',true)+field('paidAmount','Bereits bezahlt (€)',row?.paidAmount||0,'number',true)+field('invoiceDate','Rechnungsdatum',row?.invoiceDate,'date')+field('dueDate','Fälligkeit',row?.dueDate,'date')+field('paidDate','Zahlungsdatum',row?.paidDate,'date')+'<p class="muted">Offen / teilweise bezahlt / bezahlt ergibt sich aus Gesamtbetrag und Zahlung.</p>';
 if(['tasks','decisions','purchases'].includes(kind)&&row?.sourceIdea)html+='<input type="hidden" name="sourceIdea" value="'+esc(row.sourceIdea)+'"><p><a href="#ideas/'+encodeURIComponent(row.sourceIdea)+'">Ursprüngliche Idee öffnen</a></p>';
 html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.person)+field('date',kind==='tasks'||kind==='decisions'?'Termin':'Datum',row?.date||(cash&&!row?localDate():''),'date',cash)+`<label>${kind==='mails'?'Mailtext':'Notizen / Details'}<textarea name="notes">${esc(row?.notes||'')}</textarea></label>`;}}
- if(row&&!copy)html+=wa(row,kind);html+='<div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button>'+ (row&&!copy?'<button type="button" data-delete>Eintrag löschen</button>':'')+'</div>';$('#edit-form').innerHTML=html;if(kind==='costs')bindDeposit($('#edit-form'),row);if(['budget','purchases'].includes(kind))$('#edit-form').querySelectorAll('input[type=number]').forEach(el=>el.min=0);if(!$('#editor').open)$('#editor').showModal();message('');}
+ if(row&&!copy)html+=wa(row,kind);html+='<div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button>'+ (row&&!copy?'<button type="button" data-delete>Eintrag löschen</button>':'')+'</div>';$('#edit-form').innerHTML=html;if(kind==='upload')restrictReceiptVehicle($('#edit-form'));if(kind==='costs')bindDeposit($('#edit-form'),row);if(['budget','purchases'].includes(kind))$('#edit-form').querySelectorAll('input[type=number]').forEach(el=>el.min=0);if(!$('#editor').open)$('#editor').showModal();message('');}
  async function load(){state=await api('state');if(actor.admin)users=await api('users');render();if(page==='Mails')await loadMailbox();}
  $('#login-form').onsubmit=async e=>{e.preventDefault();try{await api('login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await boot();message('');}catch(err){message(err.message,true);}};
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
- document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.readPayment){b.disabled=true;try{await scanInvoice(state.files.find(f=>f.id===b.dataset.readPayment));}finally{b.disabled=false;}}else if(b.dataset.budgetDetail){budgetInfo(b.dataset.budgetDetail);}else if(b.dataset.invoiceTerms){await openPaymentDetails(state.files.find(f=>f.id===b.dataset.invoiceTerms));}else if(b.dataset.paymentQr){await showPaymentQr(b.dataset.paymentQr);}else if(b.hasAttribute('data-drive-prepare')){b.disabled=true;try{message('OneDrive-Projektordner wird vorbereitet …');await api('onedrive/prepare',{method:'POST',body:{}});await loadDrive();render();message('Projektordner Camperwerkstatt mit Egon, Elio und Beide Camper ist vorbereitet.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-drive-refresh')){await loadDrive();render();}else if(b.hasAttribute('data-drive-connect')){await connectMicrosoft(true);}else if(b.dataset.previewAdd){const input=$('#preview-upload');input.dataset.fileId=b.dataset.previewAdd;input.click();}else if(b.hasAttribute('data-preview-attachment')){const att=cloudDetail.attachments[Number(b.dataset.previewAttachment)],url=attachmentUrl(cloudDetail.id,att.id);if(!/\.(pdf|png|jpe?g)$/i.test(att.name)){message('Diesen Dateityp bitte über Öffnen / herunterladen öffnen.');return;}$('#preview').innerHTML='<button data-back-mail>Zurück zur Mail</button><h2>'+esc(att.name)+'</h2>'+(/\.pdf$/i.test(att.name)?'<iframe title="Anhang" src="'+url+'"></iframe>':'<img alt="'+esc(att.name)+'" src="'+url+'">');}else if(b.hasAttribute('data-back-mail')){$('#viewer').close();await openCloudMail(cloudDetail.id);}else if(b.hasAttribute('data-import-attachment')){const att=cloudDetail.attachments[Number(b.dataset.importAttachment)];organizeFile(att,{messageId:cloudDetail.id,attachmentId:att.id});}else if(b.dataset.organizeFile){organizeFile(state.files.find(f=>f.id===b.dataset.organizeFile));}else if(b.hasAttribute('data-compose')){openCompose();}else if(b.hasAttribute('data-reply')){openCompose(cloudDetail);}else if(b.hasAttribute('data-ms-connect')){await connectMicrosoft();}else if(b.dataset.mailFolder){mailFolder=b.dataset.mailFolder;await loadMailbox();}else if(b.hasAttribute('data-mail-refresh')){await loadMailbox();}else if(b.dataset.cloudmail){await openCloudMail(b.dataset.cloudmail);}else if(b.dataset.page){page=b.dataset.page;render();if(page==='Mails')await loadMailbox();}else if(b.dataset.fromIdea){const idea=state.ideas.find(r=>r.id===b.dataset.fromIdea);if(!idea)throw Error('Idee fehlt.');openEditor(b.dataset.target,{title:idea.title,vehicle:idea.vehicle,notes:idea.notes+'\n'+(idea.url||''),sourceIdea:idea.id},'idea');}else if(b.dataset.purchaseUpload){pendingFiles=[];uploadPurchase=b.dataset.purchaseUpload;openEditor('upload');}else if(b.hasAttribute('data-history')){showHistory(b.dataset.history,b.dataset.kind);}else if(b.hasAttribute('data-bank-refresh')){await loadBank();render();}else if(b.dataset.ledgerEdit||b.dataset.ledgerDelete){
+ document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.receiptSupplier){
+  editSupplier(state.files.find(f=>f.id===b.dataset.receiptSupplier));
+ }else if(b.dataset.receiptTrash||b.dataset.receiptRestore){
+  const restore=!!b.dataset.receiptRestore;
+  const f=(restore?state.receiptTrash:state.files).find(f=>f.id===(b.dataset.receiptRestore||b.dataset.receiptTrash));
+  if(!restore&&!confirm(f.name+' ('+categoryLabels[f.category]+') in den Papierkorb verschieben?'))return;
+  b.disabled=true;
+  try{state=await api('files/'+encodeURIComponent(f.id)+'/trash',{method:'POST',body:{restore,version:f.version||1}});render();message(restore?'Beleg wiederhergestellt.':'Beleg im Papierkorb.');}finally{b.disabled=false;}
+ }else if(b.dataset.readPayment){b.disabled=true;try{await scanInvoice(state.files.find(f=>f.id===b.dataset.readPayment));}finally{b.disabled=false;}}else if(b.dataset.budgetDetail){budgetInfo(b.dataset.budgetDetail);}else if(b.dataset.invoiceTerms){await openPaymentDetails(state.files.find(f=>f.id===b.dataset.invoiceTerms));}else if(b.dataset.paymentQr){await showPaymentQr(b.dataset.paymentQr);}else if(b.hasAttribute('data-drive-prepare')){b.disabled=true;try{message('OneDrive-Projektordner wird vorbereitet …');await api('onedrive/prepare',{method:'POST',body:{}});await loadDrive();render();message('Projektordner Camperwerkstatt mit Egon, Elio und Beide Camper ist vorbereitet.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-drive-refresh')){await loadDrive();render();}else if(b.hasAttribute('data-drive-connect')){await connectMicrosoft(true);}else if(b.dataset.previewAdd){const input=$('#preview-upload');input.dataset.fileId=b.dataset.previewAdd;input.click();}else if(b.hasAttribute('data-preview-attachment')){const att=cloudDetail.attachments[Number(b.dataset.previewAttachment)],url=attachmentUrl(cloudDetail.id,att.id);if(!/\.(pdf|png|jpe?g)$/i.test(att.name)){message('Diesen Dateityp bitte über Öffnen / herunterladen öffnen.');return;}$('#preview').innerHTML='<button data-back-mail>Zurück zur Mail</button><h2>'+esc(att.name)+'</h2>'+(/\.pdf$/i.test(att.name)?'<iframe title="Anhang" src="'+url+'"></iframe>':'<img alt="'+esc(att.name)+'" src="'+url+'">');}else if(b.hasAttribute('data-back-mail')){$('#viewer').close();await openCloudMail(cloudDetail.id);}else if(b.hasAttribute('data-import-attachment')){const att=cloudDetail.attachments[Number(b.dataset.importAttachment)];organizeFile(att,{messageId:cloudDetail.id,attachmentId:att.id});}else if(b.dataset.organizeFile){organizeFile(state.files.find(f=>f.id===b.dataset.organizeFile));}else if(b.hasAttribute('data-compose')){openCompose();}else if(b.hasAttribute('data-reply')){openCompose(cloudDetail);}else if(b.hasAttribute('data-ms-connect')){await connectMicrosoft();}else if(b.dataset.mailFolder){mailFolder=b.dataset.mailFolder;await loadMailbox();}else if(b.hasAttribute('data-mail-refresh')){await loadMailbox();}else if(b.dataset.cloudmail){await openCloudMail(b.dataset.cloudmail);}else if(b.dataset.page){page=b.dataset.page;render();if(page==='Mails')await loadMailbox();}else if(b.dataset.fromIdea){const idea=state.ideas.find(r=>r.id===b.dataset.fromIdea);if(!idea)throw Error('Idee fehlt.');openEditor(b.dataset.target,{title:idea.title,vehicle:idea.vehicle,notes:idea.notes+'\n'+(idea.url||''),sourceIdea:idea.id},'idea');}else if(b.dataset.purchaseUpload){pendingFiles=[];uploadPurchase=b.dataset.purchaseUpload;openEditor('upload');}else if(b.hasAttribute('data-history')){showHistory(b.dataset.history,b.dataset.kind);}else if(b.hasAttribute('data-bank-refresh')){await loadBank();render();}else if(b.dataset.ledgerEdit||b.dataset.ledgerDelete){
  const manual=b.dataset.origin==='manual', id=b.dataset.ledgerEdit||b.dataset.ledgerDelete;
  const row=(manual?state.costs:bank.rows).find(r=>r.id===id);
  if(!row)throw Error('Buchung wurde inzwischen geändert. Bitte aktualisieren.');
@@ -457,7 +550,10 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  else if(manual)openEditor('cash-entry',row);
  else openBankEditor(row);
  }else if(b.dataset.action){pendingFiles=[];uploadPurchase='';openEditor(b.dataset.action);}else if(b.dataset.copy){const source=state[b.dataset.kind||'tasks'].find(r=>r.id===b.dataset.copy);if(!source)throw Error('Aufgabe nicht mehr vorhanden. Bitte neu laden.');openEditor(b.dataset.kind||'tasks',source,true);}else if(b.dataset.edit)openEditor(b.dataset.edit,state[b.dataset.edit==='cash-entry'?'costs':b.dataset.edit].find(r=>r.id===b.dataset.id));else if(b.dataset.vehicle){vehicle=b.dataset.vehicle;$('#vehicle').value=vehicle;page='Aufgaben';render();}else if(b.hasAttribute('data-close'))$('#editor').close();else if(b.hasAttribute('data-delete')){if(!confirm('Diesen Eintrag löschen?'))return;state=await api(`items/${editing.kind}/${editing.row.id}`,{method:'DELETE',body:{version:editing.row.version}});$('#editor').close();render();}else if(b.dataset.view){const r=state.files.find(r=>r.id===b.dataset.view);$('#preview').innerHTML=r.type==='application/pdf'?`<iframe title="${esc(r.name)}" src="/camper/api/files/${r.id}"></iframe><a target="_blank" rel="noopener" href="/camper/api/files/${r.id}">PDF separat öffnen</a>`:`<img alt="${esc(r.name)}" src="/camper/api/files/${r.id}">`;$('#viewer').showModal();}else if(b.id==='close-viewer'){$('#viewer').close();$('#preview').innerHTML='';}else if(b.dataset.user){await api('users/'+b.dataset.user,{method:'PATCH',body:{disabled:b.dataset.disabled==='true'}});await load();}else if(b.id==='logout'){await api('logout',{method:'POST'});location.reload();}}catch(err){message(err.message,true);}});
- $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='invoice-terms'){
+ $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='receipt-supplier'){
+  state=await api('files/'+encodeURIComponent(row.id)+'/supplier',{method:'PUT',body:{version:row.version||1,supplier:b.supplier.trim()}});
+  $('#editor').close();render();message('Lieferant gespeichert.');return;
+ }if(kind==='invoice-terms'){
  const file=state.files.find(f=>f.id===row.id);
  state=await api('files/'+encodeURIComponent(file.id)+'/payment-terms',{method:'PUT',body:{version:row.version||1,totalMinor:Math.round(Number(b.invoiceTotal)*100),payableMinor:b.invoicePayable?Math.round(Number(b.invoicePayable)*100):null,payee:b.payee,iban:b.iban,bic:b.bic,reference:b.reference}});
  $('#editor').close();render();message('Zahlungsdaten gespeichert.');
@@ -477,9 +573,12 @@ const invalid=files.find(f=>f.size>250*1024**3||!(kind==='upload-mail'?/\.eml$/i
 if(invalid)throw Error('Unzulässige Datei oder größer als 250 GB: '+invalid.name);
 pendingFiles=files.slice();
 let count=0;
-while(pendingFiles.length){const file=pendingFiles[0];message('Upload '+file.name+' …');
-if(file.size>LOCAL_LIMIT){state=await uploadCloud(file,b);pendingFiles.shift();count++;continue;}
-const q=new URLSearchParams({name:file.name,vehicle:b.vehicle,version:b.version,modelUrl:b.modelUrl,purchaseId:b.purchaseId||uploadPurchase,category:b.category||'plan'});
+while(pendingFiles.length){const file=pendingFiles[0],selection=editing.assignments?.get(file);
+const assignment=selection?{...b,category:selection.category.value,vehicle:selection.vehicle.value,supplier:selection.supplier.value.trim()}:b;
+if(['rechnung','vorkasse'].includes(assignment.category)&&!['egon','elio'].includes(assignment.vehicle))throw Error('Für diesen Beleg bitte Egon oder Elio auswählen.');
+message('Upload '+file.name+' …');
+if(file.size>LOCAL_LIMIT){state=await uploadCloud(file,assignment);pendingFiles.shift();count++;continue;}
+const q=new URLSearchParams({name:file.name,vehicle:assignment.vehicle,version:b.version||'',modelUrl:b.modelUrl||'',purchaseId:b.purchaseId||uploadPurchase,category:assignment.category||'plan',supplier:assignment.supplier||''});
 state=await api('files?'+q,{method:'POST',raw:true,headers:{'Content-Type':'application/octet-stream'},body:file});
 await attachAutoPreview(file,state.files.at(-1));
 pendingFiles.shift();count++;}
@@ -492,11 +591,39 @@ if(files.length===1){
  $('#editor').addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  async function boot(){try{actor=await api('me');$('#login').hidden=true;$('#app').hidden=false;$('#account').innerHTML=esc(actor.name)+(actor.admin?'':' <button id="logout">Abmelden</button>');await load();resolveLink();loadDrive().then(()=>{if(['Pläne & Dateien','Ideen & Inspiration'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});loadBank().then(()=>{if(['Start','Budget & Einkauf'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});}catch(err){$('#login').hidden=false;$('#app').hidden=true;message('Bitte mit deinem Camper-Zugang anmelden.');}}
 
- document.addEventListener('change',e=>{if(e.target.id==='decision-filter'){decisionFilter=e.target.value;render();}if(e.target.id==='file-category'){fileCategory=e.target.value;render();}});
+ document.addEventListener('change',e=>{if(e.target.matches('#edit-form [name=category]'))restrictReceiptVehicle($('#edit-form'));if(e.target.id==='decision-filter'){decisionFilter=e.target.value;render();}if(e.target.id==='file-category'){fileCategory=e.target.value;render();}});
  window.addEventListener('hashchange',()=>{if(actor&&state){if($('#editor').open)$('#editor').close();resolveLink();}});
- document.addEventListener('dragover',e=>{if(e.target.closest('#plan-drop, #idea-drop, #advance-drop')){e.preventDefault();e.dataTransfer.dropEffect='copy';e.target.closest('#plan-drop, #idea-drop, #advance-drop').classList.add('dragging');}});
- document.addEventListener('dragleave',e=>{e.target.closest('#plan-drop, #idea-drop, #advance-drop')?.classList.remove('dragging');});
- document.addEventListener('drop',e=>{const zone=e.target.closest('#plan-drop, #idea-drop, #advance-drop');if(!zone)return;e.preventDefault();zone.classList.remove('dragging');pendingFiles=Array.from(e.dataTransfer.files);uploadPurchase='';if(zone.id==='advance-drop'&&pendingFiles.length){openEditor('upload-advance');if(pendingFiles.length===1)$('#edit-form').requestSubmit();return;}if(pendingFiles.length)openEditor(zone.id==='idea-drop'?'upload-idea':'upload');else if(zone.id==='idea-drop'){const link=(e.dataTransfer.getData('text/uri-list')||e.dataTransfer.getData('text/plain')).trim().split(/\r?\n/).find(x=>safeLink(x));if(link)openEditor('ideas',{title:'Neue Idee',url:link,vehicle:vehicle==='all'?'both':vehicle},'idea');}});
+ document.addEventListener('toggle',e=>{
+  if(!e.target.matches('details[data-supplier-group]'))return;
+  const key=e.target.dataset.supplierGroup;
+  if(e.target.open)closedSuppliers.delete(key);else closedSuppliers.add(key);
+ },true);
+ document.addEventListener('change',async e=>{
+  const select=e.target;
+  if(!select.dataset.receiptVehicle)return;
+  const f=state.files.find(f=>f.id===select.dataset.receiptVehicle);
+  select.disabled=true;
+  try{
+   state=await api('files/'+encodeURIComponent(f.id),{method:'PATCH',body:{version:f.version||1,vehicle:select.value,category:f.category,purchaseId:f.purchaseId||''}});
+   render();message('Camper gespeichert.');
+  }catch(err){select.value=['egon','elio'].includes(f.vehicle)?f.vehicle:'';message(err.message,true);}
+  finally{select.disabled=false;}
+ });
+ const fileDropSelector='#plan-drop, #idea-drop, #invoice-drop, #advance-drop';
+ function receiptCategoryHint(name){
+  const stem=name.normalize('NFKC').replace(/\.[^.]+$/,'');
+  if(/(?:schluss|end)rechnung/i.test(stem))return 'rechnung';
+  if(/vorkass[ae]|vorauszahlung|anzahlung|pro[ -]?forma|auftrag/i.test(stem))return 'vorkasse';
+  if(/rechnung|(?:^|[^a-z0-9])RE[\s._-]*\d/i.test(stem))return 'rechnung';
+  return '';
+ }
+ document.addEventListener('dragover',e=>{if(e.target.closest(fileDropSelector)){e.preventDefault();e.dataTransfer.dropEffect='copy';e.target.closest(fileDropSelector).classList.add('dragging');}});
+ document.addEventListener('dragleave',e=>{e.target.closest(fileDropSelector)?.classList.remove('dragging');});
+ document.addEventListener('drop',e=>{const zone=e.target.closest(fileDropSelector);if(!zone)return;e.preventDefault();zone.classList.remove('dragging');pendingFiles=Array.from(e.dataTransfer.files);uploadPurchase='';if(zone.id==='advance-drop'||zone.id==='invoice-drop'){
+   if(!pendingFiles.length)return;
+   openEditor(zone.dataset.action);
+   return;
+  }if(pendingFiles.length)openEditor(zone.id==='idea-drop'?'upload-idea':'upload');else if(zone.id==='idea-drop'){const link=(e.dataTransfer.getData('text/uri-list')||e.dataTransfer.getData('text/plain')).trim().split(/\r?\n/).find(x=>safeLink(x));if(link)openEditor('ideas',{title:'Neue Idee',url:link,vehicle:vehicle==='all'?'both':vehicle},'idea');}});
  document.addEventListener('keydown',e=>{if(['plan-drop','idea-drop'].includes(e.target.id)&&['Enter',' '].includes(e.key)){e.preventDefault();pendingFiles=[];uploadPurchase='';openEditor(e.target.id==='idea-drop'?'upload-idea':'upload');}});
 
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&actor&&!$('#editor').open)load().catch(e=>message(e.message,true));});setInterval(()=>{if(page==='Mails'&&!document.hidden&&!$('#editor').open&&!$('#viewer').open)loadMailbox();},60000);boot();
