@@ -90,7 +90,11 @@ function registerCamper(app,options={}){
      if(previous&&previous.account.id!==account.id)throw Object.assign(Error('Abweichendes MAN-TGE-Konto.'),{status:409});
      if(previous&&Date.parse(previous.fetchedAt)>timestamp)throw Object.assign(Error('Ein neuerer Kontostand liegt bereits vor.'),{status:409});
      const saved=new Map((previous?.rows||[]).map(row=>[row.id,row]));
-     for(const row of movements)saved.set(row.id,{...row,fileId:saved.get(row.id)?.fileId||'',prepaymentId:saved.get(row.id)?.prepaymentId||'',payer:saved.get(row.id)?.payer||'',egonPercent:saved.get(row.id)?.egonPercent??50});
+     const removed=new Set(s.removedManTgeRows||[]);
+     for(const row of movements){
+       if(removed.has(row.id))continue;
+       saved.set(row.id,{...row,fileId:saved.get(row.id)?.fileId||'',prepaymentId:saved.get(row.id)?.prepaymentId||'',payer:saved.get(row.id)?.payer||'',egonPercent:saved.get(row.id)?.egonPercent??50});
+     }
      s.manTge={account:{id:account.id,name:'MAN TGE',balance:account.balance,currency:account.currency},fetchedAt:new Date(timestamp).toISOString(),rows:[...saved.values()]};
    });
    res.json({ok:true,count:result.manTge.rows.length});
@@ -116,6 +120,41 @@ function registerCamper(app,options={}){
  router.get('/api/bank-balance',wrap(async(req,res)=>{
    const {manTge}=await bankStore.read();
    res.json(manTge||{account:null,rows:[]});
+ }));
+ // Compare the displayed movement inside the write queue, including changes made by a new import.
+ function currentMovement(bank,id,previous){
+   const row=bank.manTge?.rows.find(entry=>entry.id===id);
+   if(!row || !previous || Object.keys(row).some(key=>row[key]!==previous[key])){
+     throw Object.assign(Error('Die Buchung wurde inzwischen geändert. Bitte neu laden.'),{status:409});
+   }
+   return row;
+ }
+ router.patch('/api/man-tge/rows/:id',wrap(async(req,res)=>{
+   const {previous,payer,egonPercent,fileId,prepaymentId}=req.body||{};
+   const {files}=await store.read();
+   const saved=await bankStore.update(bank=>{
+     const row=currentMovement(bank,req.params.id,previous);
+     for(const [key,id] of Object.entries({fileId,prepaymentId})){
+       if(typeof id!=='string' || (id && id!==row[key] && !files.some(file=>file.id===id && (key==='prepaymentId'||file.category==='rechnung'))))throw Error('Beleg nicht gefunden.');
+     }
+     if(Number(row.amount)>0){
+       if(!['','egon','elio','other'].includes(payer))throw Error('Bitte den Einzahler prüfen.');
+       row.payer=payer;
+     }else{
+       if(!Number.isInteger(egonPercent)||egonPercent<0||egonPercent>100)throw Error('Der Anteil muss zwischen 0 und 100 Prozent liegen.');
+       row.egonPercent=egonPercent;
+     }
+     Object.assign(row,{fileId,prepaymentId});
+   });
+   res.json(saved.manTge);
+ }));
+ router.delete('/api/man-tge/rows/:id',wrap(async(req,res)=>{
+   const saved=await bankStore.update(bank=>{
+     const row=currentMovement(bank,req.params.id,req.body?.previous);
+     bank.manTge.rows.splice(bank.manTge.rows.indexOf(row),1);
+     (bank.removedManTgeRows??=[]).push(row.id);
+   });
+   res.json(saved.manTge);
  }));
  router.put('/api/man-tge/split',wrap(async(req,res)=>{
    const {id,egonPercent,previousPercent}=req.body||{};

@@ -17,3 +17,40 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:18px 0}.check{dis
 .drive-notice{margin-bottom:20px}.cloud-thumb{position:relative;display:block;text-align:center;line-height:140px;text-decoration:none;background:#e6ede4}.cloud-thumb span{font-weight:700}.cloud-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#eef2eb}.cloud-thumb img[hidden]{display:none}.idea-card .cloud-thumb{height:180px;line-height:180px}
 
 .editor-status{position:sticky;bottom:0;z-index:2;padding:12px 14px;border-radius:8px;background:#e7f0df;border:1px solid #b7caa9;white-space:pre-wrap;overflow-wrap:anywhere}.editor-status:empty{display:none}.editor-status.error{background:#fae4dc;border-color:#d99d8b;color:#762e21}
+
+/* Camper cashbook */
+.ledger{--ledger-rule:#d8e2d9;--ledger-mute:#53685c;padding:0;overflow:hidden}
+.ledger .ledger-heading{padding:20px 24px;margin:0;border-bottom:1px solid var(--ledger-rule)}
+.ledger-tools,.ledger-row-actions{display:flex;align-items:center;gap:8px}
+.ledger-tools button{min-height:36px;padding:6px 13px;font-size:14px}
+.ledger-overview{display:grid;grid-template-columns:minmax(210px,.75fr) minmax(0,1.4fr);align-items:stretch;gap:24px;padding:20px 24px}
+.ledger-account{padding:17px 19px;border-radius:8px;border:1px solid #d5e2d6;background:#edf4ec}
+.ledger-account h3,.ledger-comparison h4{font-size:15px;font-weight:650;margin:0 0 9px}
+.ledger-balance{display:block;font-size:clamp(24px,2.3vw,32px);line-height:1.2;font-weight:650;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.ledger-account p,.ledger-note{font-size:13px;color:var(--ledger-mute);margin:5px 0 0}
+.ledger-account .ledger-notice{color:#795014;margin-top:14px}
+.ledger-comparison{min-width:0;padding:4px 0}
+.ledger-comparison table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ledger-comparison th,.ledger-comparison td{text-align:right;padding:5px 7px;border-bottom:1px solid var(--ledger-rule)}
+.ledger-comparison th:first-child{text-align:left;padding-left:0}
+.ledger-comparison thead th{font-size:12px;font-weight:550;color:var(--ledger-mute);line-height:1.25}
+.ledger-comparison td{white-space:nowrap}.ledger-note{margin-top:9px}
+.ledger-toolbar{padding:10px 24px;border-top:1px solid var(--ledger-rule);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ledger-toolbar h3{font-size:16px;margin:0}.ledger label.ledger-filter{display:inline-flex;align-items:center;gap:8px;font-size:13px;margin:0;cursor:pointer;min-height:32px}
+.ledger-filter input[type=checkbox]{display:inline-block;flex:0 0 17px;width:17px;height:17px;min-height:0;margin:0;padding:0;accent-color:var(--green)}
+.ledger-scroll{overflow-x:auto;max-width:100%}.ledger-table{width:100%;border-collapse:collapse;min-width:880px;font-size:13px;line-height:1.4}
+.ledger-table th,.ledger-table td{text-align:left;padding:8px 10px;border:1px solid var(--ledger-rule);vertical-align:middle}
+.ledger-table tr>:first-child{border-left:0;padding-left:18px}.ledger-table tr>:last-child{border-right:0}
+.ledger-table th{background:#e6eee6;font-size:12px;font-weight:650;color:#344f3f;white-space:nowrap}
+.ledger-table tr:last-child td{border-bottom:0}.ledger-table tbody tr:nth-child(even){background:#f8faf7}.ledger-table tbody tr:hover{background:#f0f5ef}
+.ledger-table .ledger-money{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ledger-in{color:#205f42}.ledger-date{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ledger-label{min-width:120px;max-width:340px;overflow-wrap:anywhere;font-weight:550}
+.ledger-origin{display:block;font-size:11px;color:var(--ledger-mute);font-weight:400}
+.ledger-assignment,.ledger-docs{font-size:12px}.ledger-pending{color:#82561b}.ledger-dash{color:#69786f}
+.ledger-row-actions{gap:2px;white-space:nowrap}.ledger-row-actions button{background:transparent;border-color:transparent;font-size:12px;line-height:1.2;min-height:30px;padding:5px 6px;border-radius:4px;color:#24573e;font-weight:600}
+.ledger-row-actions button:hover{background:#e4eee4;border-color:#c0d0c2}
+.ledger-row-actions [data-ledger-delete]{color:#8c453c}.ledger-row-actions [data-ledger-delete]:hover{background:#f9eae7;border-color:#e6c1bc}
+.ledger-empty,.ledger>p[role=alert]{padding:12px 24px;font-size:14px}
+.ledger-edit-description{font-weight:600;overflow-wrap:anywhere}
+@media(max-width:760px){.ledger-overview{grid-template-columns:1fr;gap:13px;padding:14px}.ledger .ledger-heading,.ledger-toolbar{padding:12px 14px}.ledger-account{padding:12px 14px}.ledger-comparison th,.ledger-comparison td{padding:5px 4px}.ledger-comparison table{font-size:13px}.ledger-comparison thead th{font-size:11px}.ledger-comparison td{white-space:normal}.ledger-tools button{font-size:13px}.ledger .ledger-heading{gap:8px}}
