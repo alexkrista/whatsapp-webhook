@@ -170,7 +170,7 @@ def install(ns):
     page=str(ns.get("MOBILE_PAGE") or ""); app=ns.get("app")
     if not page or app is None:return
     allowed=ns.get("MOBILE_ALLOWED_PATHS")
-    paths=("/incoming/open-items","/incoming/open-items/override","/incoming/payment-meta","/incoming/creditor-details","/incoming/payment-open-items","/incoming/payment-batch/prepare","/incoming/payment-batch/xml","/incoming/payment-foreign/preview","/incoming/payment-foreign/konfipay-context","/incoming/payment-foreign/konfipay-preview","/incoming/payment-foreign/konfipay-stage","/incoming/payment-batches","/incoming/payment-batches/xml","/incoming/payment-approvals/sync","/incoming/approval-document","/incoming/payments","/incoming/revolut/items","/incoming/revolut")
+    paths=("/incoming/open-items","/incoming/open-items/override","/incoming/payment-meta","/incoming/creditor-details","/incoming/supplier-credit-link","/incoming/payment-open-items","/incoming/payment-batch/prepare","/incoming/payment-batch/xml","/incoming/payment-foreign/preview","/incoming/payment-foreign/konfipay-context","/incoming/payment-foreign/konfipay-preview","/incoming/payment-foreign/konfipay-stage","/incoming/payment-batches","/incoming/payment-batches/xml","/incoming/payment-approvals/sync","/incoming/approval-document","/incoming/payments","/incoming/revolut/items","/incoming/revolut")
     if isinstance(allowed,set):
         for p in paths:allowed.add(p)
     store=FinanceStore(ns)
@@ -270,6 +270,8 @@ def install(ns):
             deduction=float(item.get("approvalDeduction") or 0); reason=" ".join(str(item.get("approvalReason") or "").split())
             base+=f" - Abzug {deduction:.2f} {currency}"
             if reason:base+=f": {reason}"
+        if item.get("creditOffset"):
+            base+=f" - GS {item.get('creditNumber','')} {item['creditOffset']:.2f} {currency}"
         if item.get("partialPayment"):
             base+=f" - Teilzahlung {float(item.get('paymentAmount') or 0):.2f} {currency}"
         fees=max(0.0,float(item.get("feesAmount") or 0))
@@ -369,6 +371,36 @@ def install(ns):
                 return jsonify(ok=True,source=source,id=sid,**saved)
             except (ValueError,TypeError) as e:return jsonify(ok=False,error=str(e)),400
             except Exception as e:return jsonify(ok=False,error=str(e)),500
+        @app.route("/incoming/supplier-credit-link",methods=["GET","POST"])
+        def brain_supplier_credit_link():
+            try:
+                from urllib.parse import urlsplit
+                if request.method=="POST" and urlsplit(request.headers.get("Origin","")).netloc!=request.host:
+                    return jsonify(ok=False,error="Bitte die Zahlungsansicht neu laden."),403
+                b=(request.get_json(silent=True) or {}) if request.method=="POST" else request.args
+                rows={str(x["id"]):x for x in store.items(True) if x.get("source")=="KRISTINE"}
+                invoice=rows.get(str(b.get("id") or ""))
+                if not invoice or norm_status(invoice.get("paymentStatus"))!="open" or norm_method(invoice.get("paymentMethod"))!="transfer" or float(invoice["amount"])<=0 or invoice.get("creditOffset"):
+                    raise ValueError("Diese Rechnung ist für die Gegenverrechnung nicht verfügbar.")
+                supplier=str(invoice.get("supplier") or "").strip().casefold()
+                candidates={i:x for i,x in rows.items() if supplier and str(x.get("supplier") or "").strip().casefold()==supplier
+                     and x.get("currency")==invoice.get("currency") and norm_status(x.get("paymentStatus"))=="open"
+                     and norm_method(x.get("paymentMethod"))=="offset" and 0 < -float(x["amount"]) <= float(invoice["amount"])}
+                if request.method=="GET":
+                    return jsonify(ok=True,credits=[dict(id=i,number=x["invoiceNumber"],amount=-float(x["amount"]),currency=x["currency"]) for i,x in candidates.items()])
+                credit=candidates.get(str(b.get("creditId") or ""))
+                if not credit or b.get("confirmed") is not True:raise ValueError("Bitte eine passende Gutschrift bestätigen.")
+                _boot,tasks=finance_tasks()
+                idx=approval_index(tasks)
+                if any(idx.get(("KRISTINE",str(x["id"])),{}).get("decision")!="approved" for x in (invoice,credit)):
+                    raise ValueError("Rechnung und Gutschrift müssen vollständig freigegeben sein.")
+                store.link_supplier_credit(invoice,credit)
+                return jsonify(ok=True,rest=round(float(invoice["amount"])+float(credit["amount"]),2))
+            except (ValueError,TypeError) as e:return jsonify(ok=False,error=str(e)),400
+            except Exception:
+                app.logger.exception("Gegenverrechnung fehlgeschlagen")
+                return jsonify(ok=False,error="Gegenverrechnung konnte nicht gespeichert werden."),500
+
         @app.post("/incoming/payment-approvals/sync")
         def brain_incoming_payment_approvals_sync():
             try:
