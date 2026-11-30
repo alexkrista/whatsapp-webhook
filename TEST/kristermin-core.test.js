@@ -10,6 +10,18 @@ const weeklyAvailability=Object.fromEntries(['Mon','Tue','Wed','Thu','Fri'].map(
 const config={enabled:true,credentialKey:'test-key-not-for-production',weeklyAvailability,getExternalBusy:async()=>[]};
 const input={serviceId:'showroom',start:'2026-12-02T10:00:00Z',customer:{name:'Test Kunde',email:'customer@example.test',whatsapp:'+431234567'},provider:{email:'provider@example.test',whatsapp:'+437654321'}};
 
+test('external import is idempotent and preserves access, uploads and accepted cancellation',async()=>{
+ const store=createStore({config,now:()=>base}),external={...input,externalId:'external-1'};
+ const a=await store.syncExternal(external),credentials=await store.credentials(a.id);
+ await store.setDocuments(a.id,{document:{id:'doc',name:'Plan.pdf'}});
+ const b=await store.syncExternal(external);
+ assert.equal(b.id,a.id);assert.equal((await store.list()).length,1);assert.equal(b.documents.length,1);assert.deepEqual(await store.credentials(b.id),credentials);
+ assert.equal((await store.dueJobs()).length,0,'no unsolicited bulk welcome on import');
+ await store.updateMetadata(a.id,{cancelPending:true});await store.cancel(a.id,{actor:'customer'});
+ assert.equal((await store.syncExternal(external)).status,'cancelled');
+ await store.syncExternal({...external,cancelled:true});assert.equal((await store.get(a.id)).metadata.cancelPending,false);
+});
+
 test('credentials are encrypted at rest, never returned in appointment and survive restart',async t=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'kristermin-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));const file=path.join(dir,'appointments.json');
   const first=createStore({file,config,now:()=>base});const {appointment,password}=await first.createAppointment(input);
@@ -75,4 +87,15 @@ test('first and last names form display name without weakening required fields',
   const customer={firstName:' Erika ',lastName:' Muster ',email:'erika@example.test'};
   const {appointment:a}=await store.createAppointment({...input,customer});assert.equal(a.customer.name,'Erika Muster');assert.equal(customer.name,undefined);
   await assert.rejects(store.createAppointment({...input,customer:{firstName:'Erika',email:'erika@example.test'}}),/Pflichtfelder/);
+});
+test('disabled WhatsApp skips booking, reminder and cancellation jobs while email continues',async()=>{
+  let clock=base;const store=createStore({config:{...config,channels:{whatsapp:false}},now:()=>clock});const {appointment:a}=await store.createAppointment(input);
+  let jobs=await store.dueJobs();assert.equal(jobs.length,1);assert.equal(jobs[0].channel,'email');await store.completeJob(jobs[0].id,jobs[0].leaseToken);
+  clock=Date.parse('2026-12-01T08:00:00Z');jobs=await store.dueJobs();assert.equal(jobs.length,1);assert.equal(jobs[0].kind,'documents');await store.completeJob(jobs[0].id,jobs[0].leaseToken);
+  clock=Date.parse('2026-12-02T08:00:00Z');jobs=await store.dueJobs();assert.equal(jobs.length,2);assert.ok(jobs.every(j=>j.channel==='email'&&j.kind==='reminder'));for(const j of jobs)await store.completeJob(j.id,j.leaseToken);
+  await store.cancel(a.id);jobs=await store.dueJobs();assert.equal(jobs.length,2);assert.ok(jobs.every(j=>j.channel==='email'&&j.kind==='cancelled'));
+});
+test('channel disabled after restart also suppresses persisted pending jobs',async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'kristermin-channels-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));const file=path.join(dir,'state.json');await createStore({file,config,now:()=>base}).createAppointment(input);
+  const restarted=createStore({file,config:{...config,channels:{whatsapp:false}},now:()=>base});const jobs=await restarted.dueJobs();assert.equal(jobs.length,1);assert.equal(jobs[0].channel,'email');
 });

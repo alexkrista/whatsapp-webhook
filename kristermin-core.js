@@ -76,7 +76,7 @@ function createStore({ file, config = {}, now = () => Date.now() } = {}) {
   }
   function find(state,id) { const a=state.appointments.find(x=>x.id===id); if(!a) throw error('Termin nicht gefunden',404); return a; }
   function enqueue(state,a,kind,dueAt,recipient,channel,contact,extra={}) {
-    if(!contact) return;
+    if(!contact || config.channels?.[channel]===false) return;
     const id=`${a.id}:${a.revision}:${kind}:${recipient}:${channel}`;
     if(!state.jobs.some(j=>j.id===id)) state.jobs.push({id,appointmentId:a.id,revision:a.revision,kind,dueAt:new Date(dueAt).toISOString(),recipient,channel,contact,status:'pending',attempts:0,...extra});
   }
@@ -89,6 +89,33 @@ function createStore({ file, config = {}, now = () => Date.now() } = {}) {
   }
   function invalidate(state,a) { for(const j of state.jobs) if(j.appointmentId===a.id&&j.status!=='sent') j.status='superseded'; }
   return {
+    // Only the authoritative calendar bridge calls this. Never exposed directly
+    // to customers: importing an existing booking must not create another one.
+    async syncExternal(input,{notifyAccess=false}={}) {
+      if(!input?.externalId||!input?.start||!input?.serviceId)throw error('Unvollständiger Kalendertermin');
+      service(input.serviceId);instant(input.start);
+      return transact(state=>{
+        let a=state.appointments.find(x=>x.metadata?.eterminId===String(input.externalId));
+        const start=new Date(input.start).toISOString(),end=new Date(instant(input.start)+service(input.serviceId).duration*MINUTE).toISOString();
+        const customer={...input.customer};
+        customer.name=customer.name||[customer.firstName,customer.lastName].filter(Boolean).join(' ');
+        if(!a){
+          const password=crypto.randomBytes(12).toString('base64url'),salt=crypto.randomBytes(16).toString('hex');
+          a={id:crypto.randomUUID(),number:`KT-${crypto.randomBytes(6).toString('hex').toUpperCase()}`,serviceId:input.serviceId,serviceName:service(input.serviceId).name,start,end,customer,provider:input.provider||{},metadata:{eterminId:String(input.externalId),...input.metadata},status:input.cancelled?'cancelled':'confirmed',revision:1,documents:[],noDocuments:false,passwordSalt:salt,passwordHash:hash(password,salt),credentialEnvelope:seal(password),createdAt:new Date(now()).toISOString(),history:[{action:'imported',at:new Date(now()).toISOString()}]};
+          state.appointments.push(a);
+          if(a.status==='confirmed'){schedule(state,a);if(notifyAccess)both(state,a,'booked',now(),'customer',a.customer);}
+        }else{
+          // An accepted cancellation must not be undone while its upstream write retries.
+          if(a.metadata.cancelPending&&!input.cancelled)return publicAppointment(a);
+          const changed=a.start!==start||a.serviceId!==input.serviceId||JSON.stringify(a.customer)!==JSON.stringify(customer)||a.status!==(input.cancelled?'cancelled':'confirmed');
+          a.metadata={...a.metadata,...input.metadata};
+          if(input.cancelled)a.metadata.cancelPending=false;
+          if(changed){invalidate(state,a);a.revision++;Object.assign(a,{start,end,customer,serviceId:input.serviceId,serviceName:service(input.serviceId).name,status:input.cancelled?'cancelled':'confirmed'});a.history.push({action:'calendar_sync',at:new Date(now()).toISOString()});if(a.status==='confirmed')schedule(state,a);}
+        }
+        return publicAppointment(a);
+      });
+    },
+    async updateMetadata(id,patch) {return transact(state=>{const a=find(state,id);a.metadata={...a.metadata,...patch};return publicAppointment(a);});},
     async createAppointment({serviceId,start,customer,provider={},metadata={}}) {
       customer={...customer};
       if(typeof customer.name!=='string'||!customer.name.trim()) customer.name=[customer.firstName,customer.lastName].filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim()).join(' ');
@@ -115,6 +142,7 @@ function createStore({ file, config = {}, now = () => Date.now() } = {}) {
     async get(id) { return publicAppointment(find(await read(),id)); },
     async credentials(id) { const a=find(await read(),id); return {number:a.number,password:unseal(a.credentialEnvelope)}; },
     async list() { return (await read()).appointments.map(publicAppointment); },
+    async notificationStatus() { return (await read()).jobs.map(({id,appointmentId,kind,channel,status,lastError,attempts,dueAt})=>({id,appointmentId,kind,channel,status,lastError,attempts,dueAt})); },
     async availableSlots({serviceId,from,to,excludeId,limit=12}) {
       const s=service(serviceId), state=await read(), first=instant(from), last=instant(to);
       if(last<=first||last-first>32*86400000) throw error('Zeitraum muss zwischen 0 und 32 Tagen liegen');
@@ -141,12 +169,15 @@ function createStore({ file, config = {}, now = () => Date.now() } = {}) {
     async dueJobs(at=now()) {
       return transact(state=>state.jobs.filter(j=>{
         if(!['pending','processing'].includes(j.status)||instant(j.dueAt)>instant(at)||(j.status==='processing'&&instant(j.leaseUntil)>instant(at))) return false;
+        if(config.channels?.[j.channel]===false){j.status='superseded';return false;}
         const a=find(state,j.appointmentId);
+        if(a.metadata?.syncPending)return false;
         if(j.revision!==a.revision || (['reminder','documents'].includes(j.kind)&&(a.status!=='confirmed'||instant(a.start)<=instant(at))) || (j.kind==='documents'&&(a.documents.length||a.noDocuments))) {j.status='superseded';return false;}
         j.status='processing';j.leaseUntil=new Date(instant(at)+300000).toISOString();j.leaseToken=crypto.randomUUID();return true;
       }).map(j=>({...structuredClone(j),appointment:publicAppointment(find(state,j.appointmentId))})));
     },
     async completeJob(id,leaseToken) {return transact(state=>{const j=state.jobs.find(x=>x.id===id);if(!j)throw error('Nachricht nicht gefunden',404);if(j.status!=='processing'||j.leaseToken!==leaseToken)throw error('Nachrichtenauftrag nicht mehr gültig',409);j.status='sent';j.sentAt=new Date(now()).toISOString();});},
+    async reviewJob(id,message,leaseToken) {return transact(state=>{const j=state.jobs.find(x=>x.id===id);if(!j||j.status!=='processing'||j.leaseToken!==leaseToken)throw error('Nachrichtenauftrag nicht mehr gültig',409);j.status='needs_review';j.lastError=String(message).slice(0,500);});},
     async failJob(id,message,leaseToken) {return transact(state=>{const j=state.jobs.find(x=>x.id===id);if(!j)throw error('Nachricht nicht gefunden',404);if(j.status!=='processing'||j.leaseToken!==leaseToken)throw error('Nachrichtenauftrag nicht mehr gültig',409);j.status='pending';j.attempts++;j.lastError=String(message).slice(0,500);j.dueAt=new Date(now()+Math.min(3600000,60000*2**Math.min(j.attempts,6))).toISOString();});}
   };
 }

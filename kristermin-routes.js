@@ -13,7 +13,8 @@ function registerKristermin(app, options) {
   const root=path.join(options.dataDir,'_system','kristermin');
   const store=options.store || createStore({file:path.join(root,'appointments.json'),config:{...options.config,getExternalBusy:options.calendar?.busy},now:options.now});
   const now=options.now || Date.now;
-  const sessions=new Map(), attempts=new Map();
+  options.calendar?.bind?.(store);
+  const sessions=new Map(), attempts=new Map(),bookings=new Map();
   const origin=new URL(options.publicBaseUrl || 'https://protokoll.krista.at').origin;
   const wrap=fn=>async(req,res)=>{res.setHeader('Cache-Control','no-store');try {await fn(req,res)} catch(e) {res.status(e.status||400).json({ok:false,error:e.status?e.message:'Vorgang nicht möglich. Bitte erneut versuchen.'});}};
   function checkOrigin(req) {if(req.headers.origin!==origin)throw fail(403,'Fremder Ursprung abgewiesen.');}
@@ -38,6 +39,45 @@ function registerKristermin(app, options) {
   }
   const base='/api/kristermin/portal';
   app.get('/kundenportal/termin',(_req,res)=>res.sendFile(path.join(__dirname,'public','kristermin.html')));
+  app.get('/termin',(_req,res)=>res.sendFile(path.join(__dirname,'public','kristermin-buchen.html')));
+  const booking='/api/kristermin/booking';
+  app.get(booking+'/config',wrap(async(req,res)=>{
+    limited('config:'+req.ip);
+    for(const [key,b] of bookings)if(b.expires<=now())bookings.delete(key);
+    const token=crypto.randomBytes(32).toString('hex'),csrf=crypto.randomBytes(32).toString('hex');
+    bookings.set(digest(token),{csrf,expires:now()+3600000});
+    res.setHeader('Set-Cookie',`kristermin_booking=${token}; Path=/api/kristermin/booking; HttpOnly; Secure; SameSite=Strict; Max-Age=3600`);
+    res.json({ok:true,csrf,enabled:options.bookingEnabled===true,services:Object.entries(require('./kristermin-core').SERVICES).map(([id,s])=>({id,name:s.name})),topics:require('./kristermin-config').topics});
+  }));
+  app.get(booking+'/slots',wrap(async(req,res)=>{
+    if(options.bookingEnabled!==true)throw fail(503,'Die Onlinebuchung wird noch eingerichtet.');
+    limited('slots:'+req.ip);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(req.query.from||''))throw fail(400,'Bitte ein Datum wählen.');
+    const from=new Date(req.query.from+'T00:00:00Z');
+    const slots=await store.availableSlots({serviceId:req.query.serviceId,from:from.toISOString(),to:new Date(from.getTime()+14*86400000).toISOString(),limit:40});
+    res.json({ok:true,slots});
+  }));
+  app.post(booking,wrap(async(req,res)=>{
+    checkOrigin(req);
+    if(options.bookingEnabled!==true||!options.calendar?.create)throw fail(503,'Die Onlinebuchung wird noch eingerichtet.');
+    const token=String(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('kristermin_booking='))?.slice(19)||'';
+    const b=bookings.get(digest(token));
+    if(!b||b.expires<=now()||!same(req.headers['x-csrf-token'],b.csrf))throw fail(403,'Bitte die Buchungsseite neu laden.');
+    limited('booking:'+req.ip);
+    const input=req.body||{},customer={};
+    for(const name of [...require('./kristermin-config').bookingConfig.requiredFields,'notes']){
+      const value=String(input.customer?.[name]||'').trim(),max=name==='notes'?2000:name==='email'?254:200;
+      if(value.length>max)throw fail(400,'Eine Eingabe ist zu lang. Bitte kürzen.');
+      customer[name]=value;
+    }
+    if(!['Frau','Herr','Divers','Firma'].includes(customer.salutation)||!require('./kristermin-config').topics.includes(customer.topic))throw fail(400,'Bitte Anrede und Beratungsthema auswählen.');
+    if(!/^\+?[\d ()/-]{6,30}$/.test(customer.whatsapp))throw fail(400,'Bitte eine gültige Mobilnummer eingeben.');
+    customer.whatsapp=customer.whatsapp.replace(/[ ()/-]/g,'').replace(/^00/,'+');
+    if(/^0[1-9]/.test(customer.whatsapp))customer.whatsapp='+43'+customer.whatsapp.slice(1);
+    if(!/^\+[1-9]\d{6,14}$/.test(customer.whatsapp))throw fail(400,'Bitte Mobilnummer mit Landesvorwahl eingeben, zum Beispiel +43.');
+    const result=await options.calendar.create({input:{serviceId:input.serviceId,start:input.start,customer,requestId:input.requestId},store});
+    res.status(201).json({ok:true,appointment:await view(result.appointment.id),credentials:{number:result.number,password:result.password}});
+  }));
   app.post(base+'/login',wrap(async(req,res)=>{
     checkOrigin(req);limited('ip:'+req.ip);limited('number:'+String(req.body?.number||'').trim().toUpperCase().slice(0,80));
     const a=await store.authenticate(String(req.body?.number||''),String(req.body?.password||''));
@@ -92,7 +132,13 @@ function registerKristermin(app, options) {
     res.json({ok:true,appointment:await view(s.id)});
   }));
   const admin='/admin/api/kristermin';
-  app.get(admin,wrap(async(req,res)=>{if(!options.requireAdmin(req,res))return;res.json({ok:true,appointments:await store.list(),calendarReady:!!options.calendar,notificationsReady:!!options.sendJob});}));
+  app.get(admin+'/readiness',wrap(async(req,res)=>{
+    if(!options.requireAdmin(req,res))return;
+    const result=await options.checkCalendar?.();
+    res.json({ok:true,build:'KRISTERMIN-20261130.1',calendar:!!result,email:!!options.sendJob,whatsapp:options.config?.channels?.whatsapp===true,bookingEnabled:options.bookingEnabled===true});
+  }));
+  app.get('/kristermin-admin',(req,res)=>{if(!options.requireAdmin(req,res))return;res.sendFile(path.join(__dirname,'public','kristermin-admin.html'));});
+  app.get(admin,wrap(async(req,res)=>{if(!options.requireAdmin(req,res))return;res.json({ok:true,appointments:await store.list(),notifications:await store.notificationStatus?.(),calendarReady:!!options.calendar,notificationsReady:!!options.sendJob});}));
   app.get(admin+'/appointments/:id/documents/:documentId',wrap(async(req,res)=>{
     if(!options.requireAdmin(req,res))return;
     const a=await store.get(req.params.id),d=(a.documents||[]).find(x=>x.id===req.params.documentId);
@@ -108,9 +154,11 @@ function registerKristermin(app, options) {
   app.post(admin+'/appointments/:id/cancel',wrap(async(req,res)=>{if(!options.requireAdmin(req,res))return;await cancel(req.params.id,{actor:'provider',reason:String(req.body?.reason||'').slice(0,1000)});res.json({ok:true});}));
   let running=false;
   async function tick(){
-    if(running||!options.sendJob)return;
+    if(running)return;
     running=true;
     try{
+      await options.calendar?.reconcile?.();
+      if(!options.sendJob)return;
       for(const job of await store.dueJobs(now())){
         try{
           const current=await store.get(job.appointmentId);
@@ -119,7 +167,7 @@ function registerKristermin(app, options) {
           if(['documents','reminder'].includes(job.kind)&&(current.status!=='confirmed'||Date.parse(current.start)<=now()))continue;
           await options.sendJob(job,{store,slots});
           await store.completeJob(job.id,job.leaseToken);
-        }catch(e){if(e.status!==409)await store.failJob(job.id,'Versand fehlgeschlagen',job.leaseToken).catch(error=>{if(error.status!==409)throw error;});}
+        }catch(e){if(e.status!==409){const fail=e.retryable===false&&store.reviewJob?store.reviewJob:store.failJob;await fail(job.id,e.retryable===false?'Versandausgang unklar – bitte prüfen':'Versand fehlgeschlagen',job.leaseToken).catch(error=>{if(error.status!==409)throw error;});}}
       }
     }finally{running=false;}
   }

@@ -1873,15 +1873,34 @@ const kristineOutlook = installOutlookCalendar(app, {
   logger: console,
 });
 console.log("✅ KRISTINE Outlook-Kalender registriert");
-// KRISTERMIN stays isolated until the eTermin/Outlook bridge and messaging
-// templates are configured and verified. Existing booking remains authoritative.
+// Direct cutover: KRISTERMIN owns booking; Outlook is the calendar integration.
+// eTermin is an archive source only, never a runtime dependency.
 if (process.env.KRISTERMIN_PORTAL_ENABLED === "true") {
+  const bookingEnabled=process.env.KRISTERMIN_BOOKING_ENABLED === "true";
+  const outlookClient=require('./kristermin-outlook-client').createOutlookClient({accessToken:kristineOutlook.accessToken,allowWrites:bookingEnabled});
+  const calendar=require('./kristermin-calendar').createCalendar({client:outlookClient,provider:{email:process.env.KRISTERMIN_PROVIDER_EMAIL||'',whatsapp:process.env.KRISTERMIN_PROVIDER_WHATSAPP||process.env.CHEF_PHONE||''}});
+  const notificationsEnabled=process.env.KRISTERMIN_NOTIFICATIONS_ENABLED === "true";
+  const templates=JSON.parse(process.env.KRISTERMIN_WHATSAPP_TEMPLATES_JSON||'{}');
+  const whatsappEnabled=require('./kristermin-runtime').whatsappReady(templates);
+  let sendJob;
+  if(notificationsEnabled){
+    const delivery=require('./kristermin-delivery').createDeliveryAdapter({
+      receiptDir:path.join(DATA_DIR,'_system','kristermin','delivery'),
+      sendMail:args=>makeMailer().sendMail({from:MAIL_FROM,...args}),
+      token:WHATSAPP_TOKEN,phoneNumberId:getActiveKristinePhoneNumberId(),
+      apiVersion:process.env.KRISTERMIN_WHATSAPP_API_VERSION,
+      templateMap:templates,
+      deliveryAudit:whatsAppDeliveryAudit,
+    });
+    sendJob=require('./kristermin-notifications').createSender(delivery);
+  }
   require("./kristermin-routes").registerKristermin(app, {
     dataDir: DATA_DIR,
     publicBaseUrl: PUBLIC_BASE_URL,
     requireAdmin,
-    config: { ...require('./kristermin-config').bookingConfig, credentialKey: process.env.KRISTERMIN_CREDENTIAL_KEY, enabled: false },
-    startWorker: false,
+    config: { ...require('./kristermin-config').bookingConfig, credentialKey: require('./kristermin-runtime').credentialKey(DATA_DIR,process.env.KRISTERMIN_CREDENTIAL_KEY), enabled: bookingEnabled, channels:{email:true,whatsapp:whatsappEnabled} },
+    calendar,bookingEnabled,sendJob,startWorker:bookingEnabled,
+    checkCalendar:async()=>{await outlookClient.listBusy({from:new Date().toISOString(),to:new Date(Date.now()+86400000).toISOString()});return true;},
   });
 }
 camperProject.connectMailbox(kristineOutlook.accessToken);

@@ -34,12 +34,13 @@ function createSender({sendMail,sendWhatsApp}) {
     const message=await messageFor(job,context);
     if(job.channel==='email') {
       if(!sendMail)throw Error('E-Mail nicht eingerichtet');
-      const result=await sendMail({to:job.contact,...message,messageId:`<${Buffer.from(job.id).toString('base64url')}@kristermin.krista.at>`});
+      const result=await sendMail({to:job.contact,...message,idempotencyKey:job.id,messageId:`<${Buffer.from(job.id).toString('base64url')}@kristermin.krista.at>`});
       if(!result?.accepted?.length)throw Error('E-Mail nicht angenommen');
+      return result;
     }else if(job.channel==='whatsapp') {
       if(!sendWhatsApp)throw Error('WhatsApp-Terminerinnerung nicht eingerichtet');
       // The adapter must use an approved template where required and reject non-delivery.
-      await sendWhatsApp({to:job.contact,text:message.text,kind:job.kind,idempotencyKey:job.id});
+      return sendWhatsApp({to:job.contact,text:message.text,kind:job.kind,idempotencyKey:job.id});
     }else throw Error('Unbekannter Versandkanal');
   };
 }
