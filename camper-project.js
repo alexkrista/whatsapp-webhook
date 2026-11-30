@@ -233,6 +233,27 @@ function registerCamper(app,options={}){
    try{image=await invoiceThumbnail(file);}catch{return res.sendStatus(422);}
    res.set('Cache-Control','private, no-cache').type('image/jpeg').send(image);
  }));
+ router.put('/api/files/:id/payment-terms',wrap(async(req,res)=>{
+  const terms=require('./camper-payment-qr').invoiceTerms(req.body);
+  const saved=await store.update(s=>{
+   const f=s.files.find(f=>f.id===req.params.id&&f.category==='rechnung');
+   if(!f)throw Error('Rechnung fehlt.');
+   if((f.version||1)!==req.body.version)throw Object.assign(Error('Rechnung wurde inzwischen geändert. Bitte neu laden.'),{status:409});
+   f.paymentTerms=terms;f.version=(f.version||1)+1;
+  });
+  res.json(saved);
+ }));
+ router.get('/api/files/:id/payment-qr',wrap(async(req,res)=>{
+  const [s,b]=await Promise.all([store.read(),bankStore.read()]);
+  const file=s.files.find(f=>f.id===req.params.id&&f.category==='rechnung');
+  if(!file)return res.sendStatus(404);
+  const {camperFinance}=require('./camper-public/finance');
+  const payment=camperFinance(s,b.manTge).invoiceDue.get(file.id);
+  if(!payment||payment.ambiguous)throw Error('Bitte zuerst den Rechnungsbetrag erfassen und die Zahlungen der konkreten Rechnung zuordnen.');
+  const t=file.paymentTerms,payload=require('./camper-payment-qr').paymentPayload(t,payment.due);
+  const image=await require('qrcode').toDataURL(payload,{width:320,margin:4,errorCorrectionLevel:'M'});
+  res.json({name:file.name,payee:t.payee,iban:t.iban,reference:t.reference,due:payment.due,image});
+ }));
  router.get('/api/state',wrap(async(req,res)=>res.json(await store.read())));
  const kinds=['tasks','costs','hours','decisions','mails','ideas','purchases'];
  function validate(kind,b){const out={vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both',title:String(b.title||'').trim().slice(0,300),notes:String(b.notes||'').slice(0,10000),person:String(b.person||'').slice(0,80),date:String(b.date||'').slice(0,10)};if(!out.title)throw Error('Bitte eine Bezeichnung eingeben.');if(kind==='tasks'||kind==='decisions')out.status=['offen','in-arbeit','freigabe','erledigt'].includes(b.status)?b.status:'offen';if(kind==='costs'||kind==='hours'){const n=Number(b.amount);if(!Number.isFinite(n)||n<=0||n>10000000)throw Error('Bitte einen positiven Betrag bzw. Stundenwert eingeben.');out.amount=n;}if(kind==='costs'){out.status=['einzahlung','geplant','bestellt','bezahlt'].includes(b.status)?b.status:'geplant';out.fileId=String(b.fileId||'').slice(0,80);out.prepaymentId=String(b.prepaymentId||'').slice(0,80);if(out.prepaymentId&&!/^[a-zA-Z0-9_-]+$/.test(out.prepaymentId))throw Error('Ungültiger Vorkassebeleg.');if(out.fileId&&!/^[a-zA-Z0-9_-]+$/.test(out.fileId))throw Error('Ungültiger Rechnungsbeleg.');}
@@ -294,7 +315,7 @@ function registerCamper(app,options={}){
  }))));
 
  router.get('/api/files/:id',wrap(async(req,res)=>{const row=(await store.read()).files.find(x=>x.id===req.params.id);if(!row)return res.sendStatus(404);if(row.storage==='onedrive')return oneDrive.download(row,res);res.type(row.type);res.set('Content-Security-Policy',"default-src 'none'; sandbox");res.set('Content-Disposition',`${req.query.download||!['image/jpeg','image/png','image/webp','application/pdf','video/mp4','video/webm','video/quicktime'].includes(row.type)?'attachment':'inline'}; filename*=UTF-8''${encodeURIComponent(row.name).replace(/'/g,'%27')}`);res.sendFile(path.join(dir,'files',row.disk));}));
- router.get(['','/','/app.js','/style.css'],(req,res)=>{if(req.query.token&&['/',''].includes(req.path)){res.set('Referrer-Policy','no-referrer');if(!admin(req,res))return;return res.redirect(303,'/camper/');}const name=req.path==='/app.js'?'app.js':req.path==='/style.css'?'style.css':'index.html';res.sendFile(path.join(__dirname,'camper-public',name));});
+ router.get(['','/','/app.js','/finance.js','/style.css'],(req,res)=>{if(req.query.token&&['/',''].includes(req.path)){res.set('Referrer-Policy','no-referrer');if(!admin(req,res))return;return res.redirect(303,'/camper/');}const name=['/app.js','/style.css','/finance.js'].includes(req.path)?req.path.slice(1):'index.html';res.sendFile(path.join(__dirname,'camper-public',name));});
  router.use((err,req,res,next)=>{if(res.headersSent)return next(err);res.status(err.status||400).json({error:err.status===413?'Dateien über 10 MB werden automatisch in OneDrive gespeichert. Bitte OneDrive verbinden.':err.message});});app.use('/camper',router);return {store,connectMailbox(accessToken){tokenProvider=accessToken;mailbox=require('./camper-mailbox').createCamperMailbox(accessToken);}};
 }
 module.exports={registerCamper,createStore,modelUrl,stampDecision};
