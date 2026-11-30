@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+  <title>Termine verwalten · KRISTERMIN</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202c25;background:#f6f5f0;line-height:1.55;font-size:16px;--green:#2f7045;--muted:#627268;--line:#dedfd6}*{box-sizing:border-box}body{margin:0}header{background:#17241c;color:#fff;padding:20px max(22px,calc((100vw - 1180px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}header strong{font-size:24px;letter-spacing:.05em}header span{display:block;font-size:13px;color:#d4ded6;letter-spacing:0;font-weight:500}header a{color:#fff;font-size:14px}main{max-width:1180px;margin:auto;padding:36px 22px 60px;min-height:78vh}h1{font-size:clamp(28px,4vw,40px);line-height:1.2;letter-spacing:-.025em;margin:8px 0 14px}h2{font-size:22px;margin:0 0 14px}h3{font-size:19px;line-height:1.3;margin:0 0 5px}p{margin:0 0 14px}.eyebrow{font-size:13px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--green);margin:0}.muted,.hint{color:var(--muted)}.hint{font-size:14px}.heading{display:flex;align-items:center;justify-content:space-between;gap:20px}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;margin:18px 0}.toolbar{display:flex;gap:16px;align-items:end;margin:24px 0}.toolbar>div:first-child{flex:1}.toolbar>div:last-child{width:240px}.toolbar label{display:block;font-size:14px;font-weight:650;margin-bottom:6px}input,select,textarea{font:inherit;width:100%;border:1px solid #bbc6be;border-radius:10px;padding:12px;background:#fff;color:#202c25}textarea{min-height:130px;resize:vertical}button,.button{font:inherit;font-weight:650;border:1px solid #bdcbbf;background:#fff;color:#254e32;padding:11px 17px;border-radius:10px;cursor:pointer;min-height:44px;display:inline-block;text-decoration:none}button:hover,.button:hover{background:#f2f6f1}.primary{background:var(--green);border-color:var(--green);color:#fff}.danger{background:#a23f2d;border-color:#a23f2d;color:#fff}.danger:hover{background:#873522}button:disabled{opacity:.55;cursor:wait}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #db991e;outline-offset:3px}.summary{display:flex;gap:9px;flex-wrap:wrap;margin:20px 0}.badge{display:inline-block;background:#eaf3e9;color:#285a35;border-radius:99px;padding:4px 11px;font-size:13px;font-weight:650}.badge.warn{background:#fff1d4;color:#785214}.badge.cancelled{background:#f8ece7;color:#8c3d27}.appointment{display:grid;grid-template-columns:200px 1fr auto;gap:24px}.date{font-size:17px;font-weight:750;margin-bottom:4px}.time{font-size:18px}.number{font-size:12px;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}.contact{font-size:14px;margin-top:9px;overflow-wrap:anywhere}.contact p{margin:3px 0}.service{color:var(--muted);margin:0 0 10px}.details{border-top:1px solid var(--line);padding-top:14px;margin-top:16px;font-size:14px}.details p:last-child{margin-bottom:0}.files{padding-left:20px;margin:10px 0}.files a{color:#28673e;overflow-wrap:anywhere}.status{padding:14px 16px;border-radius:10px;background:#eaf3e9;color:#285a35;margin:16px 0;overflow-wrap:anywhere}.status.error{background:#fff0e9;color:#8c3d27}.status:empty{display:none}.alert{border-left:4px solid #d49932;padding:12px 14px;background:#fff6e4;margin:14px 0 0;font-size:14px;overflow-wrap:anywhere}.alert p:last-child{margin:0}.review-list{list-style:none;margin:0;padding:0}.review-list li{padding:14px 0;border-top:1px solid var(--line)}.review-list li:first-child{border:0}.review-list p{margin:5px 0 0;font-size:14px;overflow-wrap:anywhere}.empty{padding:36px;text-align:center;color:var(--muted);background:#fff;border:1px dashed #c7cdc3;border-radius:16px}dialog{width:min(640px,calc(100% - 28px));max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:28px;color:#202c25}dialog::backdrop{background:#14251ccc}.dialog-head{display:flex;align-items:start;justify-content:space-between;gap:20px}.dialog-head button{padding:4px 12px;min-height:36px}.dialog-actions{display:flex;gap:10px;justify-content:end;margin-top:20px}dialog label{font-weight:650;display:block;margin:18px 0 8px}.preview{border-left:3px solid #c7d9c8;padding:12px 14px;background:#f6f8f1;font-size:14px;margin:18px 0}.preview p:last-child{margin:0}footer{text-align:center;color:var(--muted);font-size:13px;padding:20px}[hidden]{display:none!important}@media(max-width:760px){header{padding:16px 20px}main{padding:26px 16px 40px}.heading{align-items:start}.card{padding:20px}.appointment{grid-template-columns:1fr;gap:15px}.appointment>div:first-child{border-bottom:1px solid var(--line);padding-bottom:13px}.toolbar{flex-direction:column;align-items:stretch}.toolbar>div:last-child{width:auto}.appointment>div:last-child button{width:100%}.dialog-actions{flex-direction:column}.dialog-actions button{width:100%}}
+    .template-editor summary{font-size:22px;font-weight:700;cursor:pointer}.template-editor summary+p{margin-top:16px}.template-selects,.template-fields,.template-previews{display:grid;grid-template-columns:1fr 1fr;gap:18px}.template-editor label{display:block;font-size:14px;font-weight:650;margin:16px 0 7px}.template-editor textarea{min-height:220px}.template-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.template-previews{margin-top:22px}.template-previews>section{padding:18px;background:#f6f7f1;border-radius:12px;min-width:0}.template-previews pre{font:inherit;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0 0}.template-placeholders{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.template-editor .alert{margin-bottom:16px}@media(max-width:760px){.template-selects,.template-fields,.template-previews{grid-template-columns:1fr}.template-actions>*{width:100%}}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  </style>
+</head>
+<body>
+  <header><strong>KRISTA<span>KRISTERMIN · Terminverwaltung</span></strong><a href="/kristine">Zurück zu KRISTINE</a></header>
+  <main>
+    <div class="heading"><div><p class="eyebrow">Beratung organisieren</p><h1>Termine im Blick.</h1></div><button id="refresh" type="button">Aktualisieren</button></div>
+    <p id="pageStatus" class="status" role="status" aria-live="polite"></p>
+    <section id="auth" class="card" hidden><h2>Bitte bei KRISTINE anmelden</h2><p>Für die Terminverwaltung wird dein berechtigter KRISTINE-Zugang benötigt.</p><a class="button primary" href="/anmelden">Anmelden</a></section>
+    <div id="content" hidden>
+      <div id="readiness" class="summary" aria-label="Verbindungsstatus"></div>
+      <section id="review" class="card" hidden><h2>Versand prüfen</h2><p class="hint">Diese Nachrichten benötigen Aufmerksamkeit. Eine Annahme durch den Versanddienst ist noch keine bestätigte Zustellung.</p><ul id="reviewList" class="review-list"></ul></section>
+      <details id="templateEditor" class="card template-editor">
+        <summary>Nachrichtenvorlagen bearbeiten</summary>
+        <p class="hint">Wähle Anlass und Empfänger. Vorschau und Speichern versenden keine Nachricht.</p>
+        <p id="templateStatus" class="status" role="status" aria-live="polite">Vorlagen werden geladen …</p>
+        <button id="templateReload" type="button" hidden>Gespeicherte Vorlagen neu laden</button>
+        <form id="templateForm" hidden>
+          <fieldset id="templateFields" style="border:0;margin:0;padding:0;min-width:0">
+            <legend class="sr-only">Nachrichtenvorlage auswählen und bearbeiten</legend>
+            <div class="template-selects"><div><label for="templateEvent">Anlass</label><select id="templateEvent"></select></div><div><label for="templateRecipient">Empfänger</label><select id="templateRecipient"></select></div></div>
+            <label for="templateSubject">E-Mail-Betreff</label><input id="templateSubject" maxlength="200" required>
+            <div class="template-fields"><div><label for="templateEmail">E-Mail-Text</label><textarea id="templateEmail" rows="8" maxlength="6000"></textarea></div><div><label for="templateWhatsApp">WhatsApp-Text</label><textarea id="templateWhatsApp" rows="8" maxlength="6000"></textarea></div></div>
+            <p id="templatePlaceholders" class="template-placeholders" style="margin:12px 0 0"></p>
+            <p class="hint" style="margin-top:12px">Termindetails, Portalzugang und passende Ersatztermine werden je nach Anlass ergänzt. Die Vorschau verwendet ausschließlich Beispieldaten.</p>
+            <div class="alert"><p id="whatsappTemplateNotice">WhatsApp-Textänderungen werden hier lokal gespeichert. Für automatische Nachrichten ist weiterhin eine passende, von Meta genehmigte Vorlage erforderlich.</p></div>
+            <div class="template-actions"><button id="templatePreview" type="button">Vorschau mit Beispieldaten</button><button id="templateSave" type="submit" class="primary">Vorlage speichern</button></div>
+          </fieldset>
+        </form>
+        <div id="templatePreviews" class="template-previews" hidden><section><h3>E-Mail-Vorschau</h3><strong id="previewSubject"></strong><pre id="previewEmail"></pre></section><section><h3>WhatsApp-Vorschau</h3><pre id="previewWhatsApp"></pre></section></div>
+      </details>
+      <div class="toolbar"><div><label for="search">Termin suchen</label><input id="search" type="search" placeholder="Name, Terminnummer oder Kontakt" autocomplete="off"></div><div><label for="filter">Anzeigen</label><select id="filter"><option value="upcoming">Kommende Termine</option><option value="attention">Mit Prüfbedarf</option><option value="all">Alle Termine</option></select></div></div>
+      <p id="count" class="hint" role="status"></p><div id="appointments"></div><p id="empty" class="empty" hidden>Keine Termine für diese Auswahl.</p>
+      <p id="updated" class="hint" style="margin-top:24px"></p>
+    </div>
+  </main>
+  <dialog id="cancelDialog" aria-labelledby="cancelTitle">
+    <div class="dialog-head"><h2 id="cancelTitle">Termin absagen</h2><button id="closeCancel" type="button" aria-label="Dialog schließen">✕</button></div>
+    <p id="cancelAppointment"></p>
+    <div class="preview"><p>Es tut uns leid: Leider müssen wir unseren vereinbarten Termin absagen.</p><p class="hint">Diese Entschuldigung wird mit verfügbaren Ersatzterminen ergänzt. Falls keine Vorschläge verfügbar sind, bitten wir den Kunden um Kontaktaufnahme.</p></div>
+    <form id="cancelForm"><label for="reason">Deine persönliche Nachricht <span class="hint">(freiwillig)</span></label><textarea id="reason" name="reason" maxlength="1000" placeholder="Zum Beispiel: Leider bin ich kurzfristig verhindert. Vielen Dank für Ihr Verständnis."></textarea><p id="cancelStatus" class="status" role="status" aria-live="polite"></p><div class="dialog-actions"><button id="keepAppointment" type="button">Termin beibehalten</button><button id="confirmCancel" type="submit" class="danger">Termin absagen</button></div></form>
+  </dialog>
+  <footer>Farben Krista · KRISTERMIN<br><span>Build KRISTERMIN-20261130.1</span></footer>
+  <script>
+  (()=>{
+    'use strict';
+    const $=id=>document.getElementById(id),base='/admin/api/kristermin';
+    const dateFormat=new Intl.DateTimeFormat('de-AT',{timeZone:'Europe/Vienna',weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}),timeFormat=new Intl.DateTimeFormat('de-AT',{timeZone:'Europe/Vienna',hour:'2-digit',minute:'2-digit'});
+    let appointments=[],notifications=[],selectedId='',saving=false,loading=false;
+    let templateRows=[],templateRevision=0,templateKey='',templateBusy=false;
+    const templateDrafts=new Map();
+    const eventLabels={booked:'Buchungsbestätigung',reminder:'Erinnerung zwei Stunden vorher',documents:'Unterlagen am Vortag',rescheduled:'Terminverschiebung',cancelled_customer:'Absage durch den Kunden',cancelled_provider:'Absage durch uns'};
+    const eventOf=row=>row.event||String(row.key).split('.')[0],recipientOf=row=>row.recipient||String(row.key).split('.')[1];
+    const when=value=>{const date=new Date(value);return Number.isFinite(date.getTime())?date:null;};
+    function message(id,text='',error=false){$(id).textContent=text;$(id).classList.toggle('error',error);}
+    function element(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node;}
+    function badge(text,warn=false){return element('span',text,'badge'+(warn?' warn':''));}
+    function label(a){return a.customer?.name||[a.customer?.firstName,a.customer?.lastName].filter(Boolean).join(' ')||'Kunde ohne Namen';}
+    function range(a){const start=when(a.start),end=when(a.end);return start?timeFormat.format(start)+(end?' – '+timeFormat.format(end):'')+' Uhr':'Uhrzeit nicht verfügbar';}
+    const needsReview=n=>n.status==='needs_review'||(n.status==='pending'&&!!n.lastError);
+    const syncPending=a=>!!(a.metadata?.syncPending||a.metadata?.cancelPending||a.metadata?.movePending||a.metadata?.syncError);
+    async function api(suffix='',options={}){
+      const response=await fetch(base+suffix,{...options,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json',...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
+      if([401,403].includes(response.status)){$('auth').hidden=false;$('content').hidden=true;if($('cancelDialog').open)$('cancelDialog').close();throw Error('Bitte anmelden oder die Berechtigung für die Terminverwaltung prüfen.');}
+      let data;try{data=await response.json();}catch{throw Error('Die Serverantwort konnte nicht gelesen werden. Bitte erneut versuchen.');}
+      if(!response.ok||data.ok===false)throw Object.assign(Error(data.error||data.message||'Vorgang nicht möglich. Bitte erneut versuchen.'),{status:response.status});
+      return data;
+    }
+    function templateInput(){const current=templateRows.find(row=>row.key===templateKey);return {key:templateKey,subject:$('templateSubject').value,email:$('templateEmail').value,whatsapp:$('templateWhatsApp').value,revision:templateDrafts.get(templateKey)?.revision??current?.revision??templateRevision};}
+    function rememberTemplate(){if(templateKey)templateDrafts.set(templateKey,templateInput());}
+    function showTemplate(){
+      const row=templateRows.find(value=>eventOf(value)===$('templateEvent').value&&recipientOf(value)===$('templateRecipient').value);if(!row)return;
+      templateKey=row.key;const draft=templateDrafts.get(templateKey)||row;
+      $('templateSubject').value=draft.subject||'';$('templateEmail').value=draft.email||'';$('templateWhatsApp').value=draft.whatsapp||'';$('templatePreviews').hidden=true;message('templateStatus');
+    }
+    function fillRecipients(preferred){
+      const rows=templateRows.filter(row=>eventOf(row)===$('templateEvent').value);$('templateRecipient').replaceChildren();
+      for(const recipient of [...new Set(rows.map(recipientOf))]){const option=element('option',recipient==='customer'?'Kundin / Kunde':recipient==='provider'?'Terminverantwortliche Person':recipient);option.value=recipient;$('templateRecipient').append(option);}
+      if(rows.some(row=>recipientOf(row)===preferred))$('templateRecipient').value=preferred;showTemplate();
+    }
+    function acceptTemplates(data){
+      if(!Array.isArray(data.templates)||!data.templates.length)throw Error('Keine Nachrichtenvorlagen verfügbar.');
+      const previousEvent=$('templateEvent').value,previousRecipient=$('templateRecipient').value;
+      templateRows=data.templates;templateRevision=data.revision??data.templates[0].revision??0;$('templateEvent').replaceChildren();
+      for(const event of [...new Set(templateRows.map(eventOf))]){const option=element('option',eventLabels[event]||event);option.value=event;$('templateEvent').append(option);}
+      if(templateRows.some(row=>eventOf(row)===previousEvent))$('templateEvent').value=previousEvent;fillRecipients(previousRecipient);
+      $('templateForm').hidden=false;$('templateReload').hidden=true;
+      const placeholders=Array.isArray(data.placeholders)?data.placeholders.map(p=>'{{'+p.name+'}}'):['{{vorname}}','{{nachname}}','{{kunde}}','{{leistung}}','{{datum}}','{{uhrzeit}}','{{terminnummer}}'];
+      $('templatePlaceholders').textContent='Verfügbare Platzhalter: '+placeholders.join(' · ');
+      if(data.whatsappReady!==undefined)$('whatsappTemplateNotice').textContent=(data.whatsappReady?'WhatsApp-Versand ist eingerichtet. ':'WhatsApp-Automatik ist noch nicht eingerichtet. ')+'Textänderungen werden hier lokal gespeichert. Für automatische Nachrichten ist weiterhin eine passende, von Meta genehmigte Vorlage erforderlich. Speichern erteilt keine Meta-Freigabe.';
+    }
+    async function loadTemplates(){
+      if(templateBusy)return;templateBusy=true;$('templateFields').disabled=true;message('templateStatus','Vorlagen werden geladen …');
+      try{const data=await api('/templates');templateDrafts.clear();acceptTemplates(data);}
+      catch(error){message('templateStatus',error.message||'Vorlagen konnten nicht geladen werden.',true);$('templateReload').hidden=false;}
+      finally{templateBusy=false;$('templateFields').disabled=false;}
+    }
+    async function templateAction(preview){
+      if(templateBusy||!templateKey||!$('templateForm').reportValidity())return;
+      const input=templateInput();rememberTemplate();templateBusy=true;$('templateFields').disabled=true;message('templateStatus',preview?'Vorschau wird erstellt …':'Vorlage wird gespeichert …');
+      try{
+        const data=await api('/templates'+(preview?'/preview':''),{method:'POST',body:JSON.stringify(preview?{key:input.key,subject:input.subject,email:input.email,whatsapp:input.whatsapp}:input)});
+        if(preview){if(!data.preview)throw Error('Vorschau ist nicht verfügbar.');$('previewSubject').textContent=data.preview.subject||'';$('previewEmail').textContent=data.preview.email||'';$('previewWhatsApp').textContent=data.preview.whatsapp||'';$('templatePreviews').hidden=false;message('templateStatus','Vorschau mit Beispieldaten. Es wurde nichts versendet.');}
+        else{templateDrafts.delete(input.key);acceptTemplates(data);message('templateStatus','Vorlage lokal gespeichert. Eine WhatsApp-Freigabe durch Meta wurde damit nicht erteilt.');}
+      }catch(error){message('templateStatus',error.status===409?'Die Vorlagen wurden inzwischen geändert. Deine Eingaben bleiben erhalten. Bitte sichere deinen Entwurf und lade danach die gespeicherten Vorlagen neu.':error.message||'Vorlage konnte nicht verarbeitet werden.',true);if(error.status===409)$('templateReload').hidden=false;}
+      finally{templateBusy=false;$('templateFields').disabled=false;}
+    }
+    function renderNotifications(){
+      const rows=notifications.filter(needsReview);$('review').hidden=!rows.length;$('reviewList').replaceChildren();
+      const kinds={booked:'Buchungsbestätigung',reminder:'Erinnerung',documents:'Bitte um Unterlagen',cancelled:'Absage',rescheduled:'Terminänderung'};
+      for(const row of rows){const a=appointments.find(x=>x.id===row.appointmentId),item=element('li');item.append(badge(row.status==='needs_review'?'Manuelle Prüfung nötig':'Erneuter Versand vorgesehen',true));item.append(element('p',(a?label(a)+' · '+a.number:'Termin nicht mehr vorhanden')+' · '+(kinds[row.kind]||'Nachricht')+' · '+(row.channel==='whatsapp'?'WhatsApp':'E-Mail')));if(row.lastError)item.append(element('p',row.lastError,'hint'));$('reviewList').append(item);}
+    }
+    function renderAppointments(){
+      const query=$('search').value.trim().toLocaleLowerCase('de'),filter=$('filter').value;
+      const rows=appointments.filter(a=>{
+        const review=syncPending(a)||notifications.some(n=>n.appointmentId===a.id&&needsReview(n));
+        if(filter==='upcoming'&&Date.parse(a.end||a.start)<Date.now()&&!review)return false;
+        if(filter==='attention'&&!review)return false;
+        return !query||[a.number,label(a),a.customer?.email,a.customer?.whatsapp,a.serviceName].filter(Boolean).join(' ').toLocaleLowerCase('de').includes(query);
+      }).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+      $('appointments').replaceChildren();$('empty').hidden=!!rows.length;$('count').textContent=rows.length+' von '+appointments.length+' Termin'+(appointments.length===1?'':'en');
+      for(const a of rows){
+        const card=element('article',undefined,'card appointment'),schedule=element('div'),details=element('div'),actions=element('div'),date=when(a.start);
+        schedule.append(element('p',date?dateFormat.format(date):'Datum nicht verfügbar','date'),element('p',range(a),'time'),element('p',a.number||'','number'));
+        const state=badge(a.status==='cancelled'?'Storniert':syncPending(a)?'Kalenderabgleich offen':'Gebucht',syncPending(a));if(a.status==='cancelled')state.classList.add('cancelled');schedule.append(state);
+        details.append(element('h3',label(a)),element('p',a.serviceName||'Beratung','service'));
+        const contact=element('div',undefined,'contact');if(a.customer?.email)contact.append(element('p',a.customer.email));if(a.customer?.whatsapp)contact.append(element('p',a.customer.whatsapp));details.append(contact);
+        if(a.customer?.topic)details.append(element('p','Thema: '+a.customer.topic,'hint'));
+        if(a.customer?.notes)details.append(element('p',a.customer.notes,'hint'));
+        if(syncPending(a)){const alert=element('div',undefined,'alert');alert.append(element('p',a.metadata?.syncError||'Die Kalenderänderung wird noch bestätigt.'));if(a.metadata?.movePending?.start){const target=when(a.metadata.movePending.start);alert.append(element('p','Gewünschter Ersatztermin: '+(target?dateFormat.format(target)+', '+timeFormat.format(target)+' Uhr':'wird geprüft')));}details.append(alert);}
+        const docs=element('div',undefined,'details');docs.append(element('strong','Unterlagen'));
+        if(a.documents?.length){const list=element('ul',undefined,'files');for(const doc of a.documents){const item=element('li'),link=element('a',doc.name||'Unterlage');link.href=base+'/appointments/'+encodeURIComponent(a.id)+'/documents/'+encodeURIComponent(doc.id);link.target='_blank';link.rel='noopener noreferrer';item.append(link);list.append(item);}docs.append(list);}
+        else docs.append(element('p',a.noDocuments?'Kunde hat keine Unterlagen.':'Noch keine Unterlagen hochgeladen.','hint'));details.append(docs);
+        if(a.status!=='cancelled'){const button=element('button','Absagen');button.type='button';button.addEventListener('click',()=>{if(saving)return;selectedId=a.id;$('cancelAppointment').textContent=label(a)+' · '+(date?dateFormat.format(date):'')+' · '+range(a);$('reason').value='';message('cancelStatus');$('cancelDialog').showModal();});actions.append(button);}
+        card.append(schedule,details,actions);$('appointments').append(card);
+      }
+    }
+    async function load(){
+      if(loading)return;loading=true;$('refresh').disabled=true;
+      try{const data=await api();appointments=Array.isArray(data.appointments)?data.appointments:[];notifications=Array.isArray(data.notifications)?data.notifications:[];$('auth').hidden=true;$('content').hidden=false;$('readiness').replaceChildren(badge(data.calendarReady?'Kalender verbunden':'Kalender nicht eingerichtet',!data.calendarReady),badge(data.notificationsReady?'Versand eingerichtet':'Versand nicht eingerichtet',!data.notificationsReady));renderNotifications();renderAppointments();$('updated').textContent='Zuletzt aktualisiert: '+timeFormat.format(new Date())+' Uhr · Alle Uhrzeiten Österreich.';return true;}
+      catch(error){message('pageStatus',error.message||'Verbindung fehlgeschlagen. Bitte erneut versuchen.',true);return false;}
+      finally{loading=false;$('refresh').disabled=false;}
+    }
+    function closeCancel(){if(!saving)$('cancelDialog').close();}
+    $('closeCancel').addEventListener('click',closeCancel);$('keepAppointment').addEventListener('click',closeCancel);$('cancelDialog').addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+    $('cancelForm').addEventListener('submit',async event=>{
+      event.preventDefault();if(saving||!selectedId)return;saving=true;$('confirmCancel').disabled=true;message('cancelStatus','Absage wird gespeichert …');
+      try{await api('/appointments/'+encodeURIComponent(selectedId)+'/cancel',{method:'POST',body:JSON.stringify({reason:$('reason').value.trim()})});$('cancelDialog').close();message('pageStatus','Die Absage wurde gespeichert. Den Kalenderabgleich und etwaige Versandprobleme siehst du unten.');await load();}
+      catch(error){message('cancelStatus',error.message||'Die Absage konnte nicht bestätigt werden. Bitte erneut prüfen.',true);}
+      finally{saving=false;$('confirmCancel').disabled=false;}
+    });
+    $('templateEvent').addEventListener('change',()=>{rememberTemplate();fillRecipients($('templateRecipient').value);});$('templateRecipient').addEventListener('change',()=>{rememberTemplate();showTemplate();});$('templateReload').addEventListener('click',loadTemplates);$('templatePreview').addEventListener('click',()=>templateAction(true));$('templateForm').addEventListener('submit',event=>{event.preventDefault();templateAction(false);});
+    $('refresh').addEventListener('click',()=>{message('pageStatus');load();});$('search').addEventListener('input',renderAppointments);$('filter').addEventListener('change',renderAppointments);load().then(ok=>{if(ok)loadTemplates();});
+  })();
+  </script>
+</body>
+</html>
