@@ -109,4 +109,11 @@ function camperFinance(state, bank, vehicle = 'all') {
   ];
   return {lines, totals: {budget, advance, paid, open: budget - advance - paid, deposits: sum(lines.deposits)}, invoiceDue};
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = {camperFinance};
+function possibleAccountName(value) {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 70 && /\p{L}/u.test(value)
+    && !/^(?:USt[ .-]?Id|UID|IBAN|BIC|SWIFT|Web|Internet|Telefon|Fax|Bankverbindung|E-?Mail|Steuer[ -]?Nr)\s*[:.]/i.test(value)
+    && !/^(?:https?:\/\/|www\.|[A-Z]{2}\s*\d{2}[\d\s-]+$)/i.test(value)
+    && !value.endsWith(':');
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = {camperFinance, possibleAccountName};
