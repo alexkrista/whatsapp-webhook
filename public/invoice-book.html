@@ -90,7 +90,7 @@ function reconcileBookBalances(rows, payments) {
 // END operational invoice balances
 // BEGIN invoice book filters
 function bookPaymentChannel(value){return ['transfer','direct_debit'].includes(value)?'bank':value||'unknown'}
-function filterBookRows(rows,f){return rows.filter(x=>{const day=String(x.invoiceDate||'').slice(0,10);return (!f.month||day.slice(5,7)===f.month)&&(!f.from||day>=f.from)&&(!f.to||(day&&day<=f.to))&&(f.paymentChannel==='all'||bookPaymentChannel(x.paymentMethod)===f.paymentChannel)})}
+function filterBookRows(rows,f){return rows.filter(x=>{const day=String(x.invoiceDate||'').slice(0,10);return (!day||day>='2025-11-26')&&(!f.month||day.slice(5,7)===f.month)&&(!f.from||day>=f.from)&&(!f.to||(day&&day<=f.to))&&(f.paymentChannel==='all'||bookPaymentChannel(x.paymentMethod)===f.paymentChannel)})}
 function filteredBookMonths(rows){const buckets=new Map();for(const x of rows){const month=String(x.invoiceDate||'').slice(0,7)||'Ohne Datum',currency=x.currency||'EUR',key=JSON.stringify([month,currency]);if(!buckets.has(key))buckets.set(key,{month,currency,count:0,total:0,paid:0,open:0});const b=buckets.get(key),total=Number(x.amount||0),open=Number(x.bookOpenAmount||0);b.count++;b.total+=total;b.open+=open;b.paid+=total-open}return [...buckets.values()].sort((a,b)=>b.month.localeCompare(a.month)||a.currency.localeCompare(b.currency)).map(b=>({...b,...Object.fromEntries(['total','paid','open'].map(k=>[k,Math.round(b[k]*100)/100]))}))}
 // END invoice book filters
 
