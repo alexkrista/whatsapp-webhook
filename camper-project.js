@@ -4,8 +4,9 @@ const scrypt=promisify(crypto.scrypt);
 const cookie='camper_session';
 const {pipeline}=require('node:stream/promises'),{Transform}=require('node:stream');
 const MAX_FILE=10*1024*1024;
+const {initializeSuppliers,rememberSupplier,registerSupplierRoutes}=require('./camper-suppliers');
 const empty=()=>({revision:0,budget:{egon:0,elio:0},tasks:[],costs:[],hours:[],decisions:[],files:[],mails:[],ideas:[],purchases:[]});
-function createStore(dir){let queue=Promise.resolve();const file=path.join(dir,'project.json');return {async read(){try{return Object.assign(empty(),JSON.parse(await fsp.readFile(file,'utf8')));}catch(e){if(e.code==='ENOENT')return empty();throw e;}},update(fn){const op=queue.then(async()=>{const state=await this.read();await fn(state);state.revision++;await fsp.mkdir(dir,{recursive:true});const tmp=file+'.'+crypto.randomUUID()+'.tmp';await fsp.writeFile(tmp,JSON.stringify(state),{mode:0o600});await fsp.rename(tmp,file);return state;});queue=op.catch(()=>{});return op;}};}
+function createStore(dir,initialize=state=>state){let queue=Promise.resolve();const file=path.join(dir,'project.json');return {async read(){try{return initialize(Object.assign(empty(),JSON.parse(await fsp.readFile(file,'utf8'))));}catch(e){if(e.code==='ENOENT')return initialize(empty());throw e;}},update(fn){const op=queue.then(async()=>{const state=await this.read();await fn(state);state.revision++;await fsp.mkdir(dir,{recursive:true});const tmp=file+'.'+crypto.randomUUID()+'.tmp';await fsp.writeFile(tmp,JSON.stringify(state),{mode:0o600});await fsp.rename(tmp,file);return state;});queue=op.catch(()=>{});return op;}};}
 function modelUrl(value){if(!value)return '';const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||!['app.sketchup.com','connect.trimble.com','web.connect.trimble.com','3dwarehouse.sketchup.com'].includes(u.hostname))throw Error('Bitte einen HTTPS-Link von SketchUp oder Trimble Connect verwenden.');return u.href;}
 
 function depositAssignment(payer, incomeEgonMinor, amount, currency){
@@ -66,7 +67,10 @@ function stampDecision(kind,value,previous,actor,now=new Date().toISOString()){
 }
 
 function registerCamper(app,options={}){
- const express=require('express'),router=express.Router(),dir=options.dir||path.join(process.env.DATA_DIR||'/var/data','_kristine','camper'),store=createStore(dir),sessions=new Map(),attempts=new Map();
+ const express=require('express'),router=express.Router(),dir=options.dir||path.join(process.env.DATA_DIR||'/var/data','_kristine','camper'),store=createStore(dir,initializeSuppliers),sessions=new Map(),attempts=new Map();
+ if(!options.dir && process.env.RENDER_SERVICE_ID==='srv-d6499mhr0fns73c3qm2g'){
+   require('./camper-juli-receipts-20261130').applyJuliReceipts(store).catch(e=>console.error('[camper-juli-20261130]',e.message));
+ }
  const bankStore=createStore(path.join(dir,'man-tge'));
  const invoiceThumbnail=require('./camper-invoice-thumbnails').invoiceThumbnails(dir);
  let tokenProvider=options.accessToken;
@@ -306,10 +310,11 @@ function registerCamper(app,options={}){
  }
  return details(kind,b,out);}
  router.put('/api/budget',wrap(async(req,res)=>{const b=req.body;if(!['egon','elio'].every(k=>Number.isFinite(b[k])&&b[k]>=0&&b[k]<100000000))throw Error('Budget ungültig.');res.json(await store.update(s=>{if(b.revision!==s.revision)throw Object.assign(Error('Projekt wurde inzwischen geändert. Bitte neu laden.'),{status:409});s.budget={egon:b.egon,elio:b.elio};}));}));
- router.post('/api/items/:kind',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.status(201).json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');const now=new Date().toISOString();s[kind].push({...stampDecision(kind,value,null,req.camperActor,now),id:crypto.randomUUID(),version:1,by:req.camperActor.name,created:now});}));}));
+ router.post('/api/items/:kind',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.status(201).json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');if(kind==='purchases')value.supplier=rememberSupplier(s,value.supplier);const now=new Date().toISOString();s[kind].push({...stampDecision(kind,value,null,req.camperActor,now),id:crypto.randomUUID(),version:1,by:req.camperActor.name,created:now});}));}));
  router.patch('/api/items/:kind/:id',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');const row=s[kind].find(x=>x.id===req.params.id);if(!row)throw Error('Eintrag fehlt.');if(row.version!==req.body.version)throw Object.assign(Error('Eintrag wurde inzwischen geändert. Bitte neu laden.'),{status:409});if(kind==='costs'&&value.status==='einzahlung'&&value.payer===undefined){
    Object.assign(value,depositAssignment(row.status==='einzahlung'?row.payer||'':'',row.incomeEgonMinor,value.amount,'EUR'));
  }
+ if(kind==='purchases'&&value.supplier!==row.supplier)value.supplier=rememberSupplier(s,value.supplier);
  stampDecision(kind,value,row,req.camperActor);
  if(['tasks','decisions'].includes(kind)){const {history,...before}=row;row.history=[...(history||[]),{at:new Date().toISOString(),by:req.camperActor.name,before}];}
  Object.assign(row,value,{version:row.version+1,by:req.camperActor.name,updated:new Date().toISOString()});}));}));
@@ -341,7 +346,7 @@ function registerCamper(app,options={}){
 
  require('./camper-receipt-intake').registerReceiptIntake(router,{express,wrap,store,dir,mailbox:()=>mailbox,assignment:fileAssignment});
  const fileCategories=['plan','angebot','vorkasse','rechnung','sonstiges','idee','mail'];
- function fileAssignment(b,s){const category=fileCategories.includes(b.category)?b.category:'plan';const purchaseId=String(b.purchaseId||'');if(purchaseId&&!s.purchases.some(p=>p.id===purchaseId))throw Error('Einkaufsvorgang fehlt.');return {category,purchaseId,...(b.supplier!==undefined?{supplier:receiptSupplier(b.supplier)}:{}),vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both'};}
+ function fileAssignment(b,s){const category=fileCategories.includes(b.category)?b.category:'plan';const purchaseId=String(b.purchaseId||'');if(purchaseId&&!s.purchases.some(p=>p.id===purchaseId))throw Error('Einkaufsvorgang fehlt.');return {category,purchaseId,...(b.supplier!==undefined?{supplier:rememberSupplier(s,b.supplier)}:{}),vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both'};}
  router.post('/api/mailbox/messages/:id/attachments/:aid/import',wrap(async(req,res)=>{
  const bytesFile=await mailbox.attachment(req.params.id,req.params.aid);
  const snap=await store.read();fileAssignment(req.body,snap);
@@ -353,18 +358,7 @@ function registerCamper(app,options={}){
  s.files.push({id,disk,name:bytesFile.name,type:bytesFile.type,size:bytesFile.bytes.length,...fileAssignment(req.body,s),version:1,sourceMessage:req.params.id,sourceAttachment:req.params.aid,created:new Date().toISOString(),by:req.camperActor.name,versionLabel:''});
  }));}catch(e){await fsp.unlink(path.join(dir,'files',disk));throw e;}
  }));
- function receiptSupplier(raw){
-  if(typeof raw!=='string'||raw.length>160)throw Error('Lieferantenname ungültig.');
-  return raw.trim().replace(/\s+/g,' ');
- }
- router.put('/api/files/:id/supplier',wrap(async(req,res)=>{
-  res.json(await store.update(s=>{
-   const f=s.files.find(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
-   if(!f)throw Object.assign(Error('Beleg fehlt.'),{status:404});
-   if((f.version||1)!==req.body.version)throw Object.assign(Error('Beleg geändert. Bitte aktualisieren.'),{status:409});
-   f.supplier=receiptSupplier(req.body.supplier);f.version=(f.version||1)+1;
-  }));
- }));
+ registerSupplierRoutes(router,{store,wrap});
  router.post('/api/files/:id/trash',receiptWrite(async(req,res)=>{
   const {restore,version}=req.body;
   if(typeof restore!=='boolean')throw Error('Aktion ungültig.');

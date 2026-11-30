@@ -117,3 +117,11 @@ dialog:has(.payment-review){width:min(1440px,97vw);max-height:94dvh;padding:clam
 .supplier-group>summary small{font-size:.85rem;font-weight:400;color:var(--muted)}
 .invoice-card .receipt-vehicle{display:inline-block;width:auto;max-width:100%;min-height:34px;margin:0 6px 4px 0}
 .receipt-management button{font-size:.86rem;padding:2px 6px;min-height:30px}
+
+.supplier-directory{list-style:none;padding:0;margin:18px 0 0}
+.supplier-directory li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.supplier-directory small,.supplier-picks small{display:block;color:var(--muted)}
+.supplier-picks{max-height:42vh;overflow:auto;padding:8px 12px}
+.supplier-picks .check{display:flex;align-items:center;margin:0;padding:6px 0}
+.supplier-picks .check span{overflow-wrap:anywhere}
+.supplier-group>[data-assign-open]{margin-bottom:12px}
