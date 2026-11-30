@@ -54,3 +54,15 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:18px 0}.check{dis
 .ledger-empty,.ledger>p[role=alert]{padding:12px 24px;font-size:14px}
 .ledger-edit-description{font-weight:600;overflow-wrap:anywhere}
 @media(max-width:760px){.ledger-overview{grid-template-columns:1fr;gap:13px;padding:14px}.ledger .ledger-heading,.ledger-toolbar{padding:12px 14px}.ledger-account{padding:12px 14px}.ledger-comparison th,.ledger-comparison td{padding:5px 4px}.ledger-comparison table{font-size:13px}.ledger-comparison thead th{font-size:11px}.ledger-comparison td{white-space:normal}.ledger-tools button{font-size:13px}.ledger .ledger-heading{gap:8px}}
+
+[data-deposit][hidden],.deposit-shares[hidden]{display:none}
+.deposit-shares{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:.75rem}
+.deposit-shares output{display:block;padding:.65rem 0;font-variant-numeric:tabular-nums}
+
+.ledger-sums{padding:14px 24px;border-top:1px solid var(--ledger-rule)}
+.ledger-sums h3{font-size:16px;margin:0 0 .6rem}
+.ledger-sums dl{display:flex;flex-wrap:wrap;gap:.75rem 2.5rem;margin:0}
+.ledger-sums dt,.ledger-balance-check{color:var(--ledger-mute);font-size:13px}
+.ledger-sums dd{margin:3px 0 0;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+.ledger-sums .ledger-balance-check{margin:.65rem 0 0}
+@media(max-width:760px){.ledger-sums{padding:12px 14px}.ledger-sums dl{gap:.6rem 1.2rem}}

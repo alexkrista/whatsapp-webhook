@@ -85,17 +85,68 @@
 
 
  const bankMoney=(amount,currency)=>new Intl.NumberFormat('de-AT',{style:'currency',currency}).format(Number(amount));
- const payerNames={egon:'Egon',elio:'Elio',other:'Sonstiger Eingang'};
+ const payerNames={egon:'Egon',elio:'Elio',other:'Sonstiger Eingang',split:'Egon und Elio (aufteilen)'};
+ const currencyDigits=currency=>new Intl.NumberFormat('de-AT',{style:'currency',currency}).resolvedOptions().maximumFractionDigits;
+
+ function depositFields(row={}){
+  const currency=row.currency||'EUR', step=1/10**currencyDigits(currency);
+  const options=Object.entries({'':'Noch offen',...payerNames}).map(([id,label])=>
+   `<option value="${id}" ${id===(row.payer||'')?'selected':''}>${label}</option>`).join('');
+  return `<div data-deposit><label>Einzahler<select name="payer">${options}</select></label>
+   <div class="deposit-shares" data-shares hidden>
+    <label>Anteil Egon (${esc(currency)})<input name="egonShare" type="number" step="${step}" min="${step}" required disabled></label>
+    <label>Anteil Elio (${esc(currency)})<output data-elio-amount></output></label>
+   </div></div>`;
+ }
+ function bindDeposit(form,row={}){
+  const block=form.querySelector('[data-deposit]');
+  if(!block)return;
+  const {payer,egonShare,amount,status}=form.elements;
+  const currency=row.currency||'EUR',digits=currencyDigits(currency),unit=10**digits;
+  let custom=row.payer==='split';
+  if(custom)egonShare.value=(row.incomeEgonMinor/unit).toFixed(digits);
+  function update(){
+   block.hidden=!!status&&status.value!=='einzahlung';
+   payer.disabled=block.hidden;
+   const split=!block.hidden&&payer.value==='split';
+   block.querySelector('[data-shares]').hidden=!split;
+   egonShare.disabled=!split;
+   if(!split)return;
+   const total=Math.round((amount?amount.valueAsNumber:Number(row.amount))*unit);
+   if(!custom)egonShare.value=total>0?(Math.round(total/2)/unit).toFixed(digits):'';
+   egonShare.max=(Math.max(0,total-1)/unit||0).toFixed(digits);
+   const rest=total-Math.round(egonShare.valueAsNumber*unit);
+   block.querySelector('[data-elio-amount]').textContent=Number.isSafeInteger(rest)&&rest>=0?bankMoney(rest/unit,currency):'–';
+  }
+  egonShare.addEventListener('input',()=>{custom=true;update();});
+  payer.addEventListener('change',update);
+  status?.addEventListener('change',update);
+  amount?.addEventListener('input',update);
+  update();
+ }
+ function incomeLabel(row){
+  if(row.payer!=='split')return payerNames[row.payer]||'Noch offen';
+  const unit=10**currencyDigits(row.currency), total=Math.round(Number(row.amount)*unit);
+  return 'Egon '+bankMoney(row.incomeEgonMinor/unit,row.currency)+' · Elio '+bankMoney((total-row.incomeEgonMinor)/unit,row.currency);
+ }
+ function incomePayload(data,currency){
+  const incomeEgonMinor=data.payer==='split'?Math.round(Number(data.egonShare)*10**currencyDigits(currency)):null;
+  return {payer:data.payer,incomeEgonMinor};
+ }
  let bankMissingOnly=false;
 
  function contributionTable(transfers, currency){
   const totals=new Map();
   for(const row of transfers){
-   const unit=10**new Intl.NumberFormat('de-AT',{style:'currency',currency:row.currency}).resolvedOptions().maximumFractionDigits;
+   const unit=10**currencyDigits(row.currency);
    const amount=Math.round(Number(row.amount)*unit);
    if(!Number.isSafeInteger(amount))continue;
    const pair=totals.get(row.currency)||{egon:0,elio:0,spentEgon:0,spentElio:0,unit};
    if(amount>0 && ['egon','elio'].includes(row.payer))pair[row.payer]+=amount;
+   if(amount>0&&row.payer==='split'){
+    pair.egon+=row.incomeEgonMinor;
+    pair.elio+=amount-row.incomeEgonMinor;
+   }
    if(amount<0){
     const egon=Math.round(-amount*(row.egonPercent??50)/100);
     pair.spentEgon+=egon;
@@ -115,13 +166,40 @@
   }).join('');
  }
 
+ function ledgerTotals(movements,account){
+  const totals=new Map();
+  if(account)totals.set(account.currency,{incoming:0,outgoing:0,bankNet:0,manual:false});
+  for(const row of movements){
+   const unit=10**currencyDigits(row.currency),amount=Math.round(Number(row.amount)*unit);
+   if(!Number.isSafeInteger(amount))continue;
+   const sum=totals.get(row.currency)||{incoming:0,outgoing:0,bankNet:0,manual:false};
+   if(amount>=0)sum.incoming+=amount;
+   else sum.outgoing-=amount;
+   if(row.manual)sum.manual=true;
+   else sum.bankNet+=amount;
+   totals.set(row.currency,sum);
+  }
+  return [...totals].map(([currency,sum])=>{
+   const unit=10**currencyDigits(currency), money=n=>esc(bankMoney(n/unit,currency));
+   let check='';
+   if(account?.currency===currency){
+    const gap=Math.round(Number(account.balance)*unit)-sum.bankNet;
+    check=`<p class="ledger-balance-check">Revolut-Abgleich · ${sum.manual?'Banksaldo aus Buchungen '+money(sum.bankNet)+' · ':''}<strong>${gap===0?'Stimmt mit dem Kontostand überein':'Abweichung zum Kontostand '+money(gap)}</strong></p>`;
+   }
+   return `<section class="ledger-sums" aria-label="Kassenbuch gesamt"><h3>Kassenbuch gesamt${totals.size>1?' · '+esc(currency):''}</h3>
+    <dl><div><dt>Summe Ein</dt><dd>${money(sum.incoming)}</dd></div><div><dt>Summe Aus</dt><dd>${money(sum.outgoing)}</dd></div>
+    <div><dt>Differenz (Ein − Aus)</dt><dd>${money(sum.incoming-sum.outgoing)}</dd></div></dl>${check}</section>`;
+  }).join('');
+ }
+
  function bankCard(){
   const account=bank?.account, transfers=bank?.rows||[];
-  const open=transfers.filter(row=>Number(row.amount)>0&&!row.payer).length;
-  const manual=state.costs.filter(row=>['einzahlung','bezahlt'].includes(row.status) && (vehicle==='all'||row.vehicle==='both'||row.vehicle===vehicle)).map(row=>({
-   ...row,manual:true,date:row.date||String(row.created||'').slice(0,10),label:row.title,currency:'EUR',amount:row.status==='einzahlung'?row.amount:-row.amount
+  const manual=state.costs.filter(row=>['einzahlung','bezahlt'].includes(row.status)).map(row=>({
+   ...row,manual:true,egonPercent:row.vehicle==='egon'?100:row.vehicle==='elio'?0:50,date:row.date||String(row.created||'').slice(0,10),label:row.title,currency:'EUR',amount:row.status==='einzahlung'?row.amount:-row.amount
   }));
-  const rows=[...transfers,...manual].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+  const movements=[...transfers,...manual];
+  const open=movements.filter(row=>Number(row.amount)>0&&!row.payer).length;
+  const rows=movements.filter(row=>!row.manual||vehicle==='all'||row.vehicle==='both'||row.vehicle===vehicle).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
   const docs=new Map(state.files.map(file=>[file.id,file]));
   function docLink(id,label){
    const file=docs.get(id);
@@ -129,16 +207,16 @@
   }
   const body=rows.map(row=>{
    const amount=Number(row.amount), percent=row.egonPercent??50;
-   const assignment=row.manual?(labels[row.vehicle]||'Manuell'):amount>0?(payerNames[row.payer]||'Noch offen'):`Egon ${percent} % · Elio ${100-percent} %`;
+   const assignment=amount>0?incomeLabel(row):row.manual?(labels[row.vehicle]||'Manuell'):`Egon ${percent} % · Elio ${100-percent} %`;
    const files=[docLink(row.prepaymentId,'Vorkasse'),docLink(row.fileId,'Rechnung')].filter(Boolean);
    const missing=!(docs.has(row.fileId)&&docs.get(row.fileId).category==='rechnung');
    const origin=row.manual?'manual':'bank', id=esc(row.id);
    return `<tr data-ledger-row ${missing?'data-missing-invoice':''} ${bankMissingOnly&&!missing?'hidden':''}>
     <td class="ledger-date">${esc(row.date.split('-').reverse().join('.'))}</td>
-    <td class="ledger-label">${esc(row.label)}${row.manual?'<span class="ledger-origin">Manuell</span>':''}</td>
+    <td class="ledger-label">${esc(row.displayLabel||row.label)}${row.manual?'<span class="ledger-origin">Manuell</span>':''}</td>
     <td class="ledger-money ledger-in">${amount>0?esc(bankMoney(amount,row.currency)):''}</td>
     <td class="ledger-money">${amount<0?esc(bankMoney(-amount,row.currency)):''}</td>
-    <td class="ledger-assignment${!row.manual&&amount>0&&!row.payer?' ledger-pending':''}">${esc(assignment)}</td>
+    <td class="ledger-assignment${amount>0&&!row.payer?' ledger-pending':''}">${esc(assignment)}</td>
     <td class="ledger-docs">${files.join('<span aria-hidden="true"> · </span>')||'<span class="ledger-dash" aria-label="Kein Beleg">–</span>'}</td>
     <td><div class="ledger-row-actions"><button type="button" data-ledger-edit="${id}" data-origin="${origin}">Bearbeiten</button>
     <button type="button" data-ledger-delete="${id}" data-origin="${origin}">Löschen</button></div></td></tr>`;
@@ -149,7 +227,8 @@
    <div class="ledger-overview"><section class="ledger-account"><h3>Revolut Business · MAN TGE</h3>
    ${account?`<strong class="ledger-balance">${esc(bankMoney(account.balance,account.currency))}</strong><p>Kontostand vom ${esc(new Date(bank.fetchedAt).toLocaleString('de-AT',{dateStyle:'short',timeStyle:'short'}))}</p>`:'<p>In Brain auf „MAN-TGE-Konto an Camper senden“ klicken.</p>'}
    ${open?`<p class="ledger-notice">${open===1?'1 Eingang ohne Zuordnung':open+' Eingänge ohne Zuordnung'}</p>`:''}</section>
-   ${contributionTable(transfers,account?.currency||'EUR')}</div>
+   ${contributionTable(movements,account?.currency||'EUR')}</div>
+   ${ledgerTotals(movements,account)}
    ${bankError?`<p role="alert">${esc(bankError)}</p>`:''}
    <div class="ledger-toolbar"><h3>${count}</h3><label class="ledger-filter"><input id="man-beleg-filter" type="checkbox" ${bankMissingOnly?'checked':''}>Nur Buchungen ohne Rechnung</label></div>
    ${rows.length?`<div class="ledger-scroll" role="region" aria-label="Buchungsliste" tabindex="0"><table class="ledger-table"><thead><tr>
@@ -174,14 +253,16 @@
    if(current&&!files.some(f=>f.id===current))options.push(opt(current,'Bisheriger Beleg (nicht verfügbar)',current));
    return `<label>${label}<select name="${key}">${opt('','Kein Beleg',current)}${options.join('')}</select></label>`;
   };
-  $('#edit-form').innerHTML=`<h2>Buchung bearbeiten</h2><p class="ledger-edit-description">${esc(row.label)}</p>
+  $('#edit-form').innerHTML=`<h2>Buchung bearbeiten</h2><label>Bezeichnung<input name="displayLabel" maxlength="400" value="${esc(row.displayLabel||row.label)}"></label>
+   <p class="muted">Original von Revolut · ${esc(row.label)}</p>
    <p class="muted">${esc(row.date.split('-').reverse().join('.'))} · ${inbound?'Eingang':'Ausgang'} ${esc(bankMoney(Math.abs(row.amount),row.currency))}</p>
-   ${inbound?`<label>Einzahler<select name="payer">${Object.entries({'':'Noch offen',...payerNames}).map(([id,name])=>opt(id,name,row.payer||'')).join('')}</select></label>`:
+   ${inbound?depositFields(row):
    `<label>Ausgabenanteil Egon (%)<input name="egonPercent" type="number" min="0" max="100" step="1" required value="${esc(row.egonPercent??50)}"></label>
     <p class="muted" data-elio-share>Elio: ${100-(row.egonPercent??50)} %</p>`}
    ${fileField('prepaymentId','Vorkasse / Zahlungsnachweis',state.files)}
    ${fileField('fileId','Rechnung',state.files.filter(f=>f.category==='rechnung'))}
    <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button></div>`;
+  if(inbound)bindDeposit($('#edit-form'),row);
   $('#editor').showModal();message('');
  }
  document.addEventListener('input',event=>{
@@ -190,7 +271,7 @@
   }
  });
  async function deleteLedgerRow(row,manual){
-  const text='„'+(manual?row.title:row.label)+'“ vom '+(row.date||String(row.created||'').slice(0,10)).split('-').reverse().join('.')+' aus dem Kassenbuch löschen?';
+  const text='„'+(manual?row.title:row.displayLabel||row.label)+'“ vom '+(row.date||String(row.created||'').slice(0,10)).split('-').reverse().join('.')+' aus dem Kassenbuch löschen?';
   if(!confirm(text+(manual?'':'\n\nDie Bewegung bleibt bei Revolut. Beim erneuten Übertragen bleibt diese Zeile in Camper gelöscht.')))return;
   if(manual)state=await api('items/costs/'+encodeURIComponent(row.id),{method:'DELETE',body:{version:row.version}});
   else bank=await api('man-tge/rows/'+encodeURIComponent(row.id),{method:'DELETE',body:{previous:row}});
@@ -232,6 +313,7 @@
  function field(name,label,value='',type='text',required=false){return `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} ${type==='number'?'min="0.01" step="0.01"':''}></label>`;}
  function openEditor(kind,row,copy=false){const appointment=kind==='appointment',cash=kind==='cash-entry';if(appointment)kind='tasks';if(cash)kind='costs';editing={kind,row:copy?null:row};let html='';if(kind==='user')html='<h2>Camper-Zugang anlegen</h2>'+field('name','Name','','text',true)+field('login','Benutzername','','text',true)+field('password','Passwort (mindestens 12 Zeichen)','','password',true);else if(kind==='budget')html='<h2>Budget festlegen</h2>'+field('egon','Budget Egon (€)',state.budget.egon,'number',true)+field('elio','Budget Elio (€)',state.budget.elio,'number',true);else {const upload=kind.startsWith('upload');html=`<h2>${cash?'Kassenbuch · Buchung':kind==='upload-invoice'?'Rechnung hochladen':upload?'Datei hochladen':copy===true?'Aufgabe kopieren & ändern':row?'Eintrag bearbeiten':'Neuer Eintrag'}</h2><label>Fahrzeug<select name="vehicle">${options(['both','egon','elio'],(copy===true&&row?.vehicle==='egon'?'elio':copy&&row?.vehicle==='elio'?'egon':row?.vehicle)||(vehicle==='all'?'both':vehicle))}</select></label>`;if(upload)html+=`<label>Datei · über 10 MB automatisch nach OneDrive<input name="file" type="file" multiple accept="${kind==='upload-invoice'?'.pdf,.jpg,.jpeg,.png,.webp':kind==='upload-mail'?'.eml':kind==='upload-idea'?'.jpg,.jpeg,.png,.webp,.pdf,.mp4,.webm,.mov,.zip':'.jpg,.jpeg,.png,.webp,.pdf,.skp,.zip'}" ${pendingFiles.length?'':'required'}></label>${pendingFiles.length?`<p>${pendingFiles.map(f=>esc(f.name)).join('<br>')}</p>`:''}`+'<label>Ablage<select name="category">'+Object.entries(categoryLabels).filter(([k])=>kind==='upload-invoice'?k==='rechnung':kind==='upload-mail'?k==='mail':kind==='upload-idea'?k==='idee':!['mail','idee'].includes(k)).map(([k,v])=>'<option value="'+k+'" '+((kind==='upload-idea'&&k==='idee')||(kind==='upload-mail'&&k==='mail')?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>'+state.purchases.map(p=>'<option value="'+p.id+'" '+(uploadPurchase===p.id?'selected':'')+'>'+esc(p.title)+'</option>').join('')+'</select></label>'+field('version','Planstand / Version')+field('modelUrl','SketchUp-/Trimble-Link zur 3D-Ansicht','','url');else{html+=field('title',kind==='mails'?'Betreff':'Bezeichnung',row?.title,'text',true);if(cash)html+='<label>Ein oder Aus<select name="status">'+
  ['einzahlung','bezahlt'].map(v=>'<option value="'+v+'" '+(row?.status===v?'selected':'')+'>'+(v==='einzahlung'?'Ein':'Aus')+'</option>').join('')+'</select></label>';else if(['tasks','decisions','costs'].includes(kind))html+=`<label>Status<select name="status">${options(kind==='costs'?['geplant','bestellt','bezahlt','einzahlung']:['offen','in-arbeit','freigabe','erledigt'],copy?'offen':row?.status)}</select></label>`;if(['costs','hours'].includes(kind))html+=field('amount',kind==='hours'?'Stunden':'Betrag (€)',row?.amount,'number',true);
+if(kind==='costs')html+=depositFields(row);
 if(kind==='costs')html+='<label>Vorkasse / Zahlungsnachweis<select name="prepaymentId"><option value="">Ohne Beleg</option>'+state.files.map(f=>'<option value="'+esc(f.id)+'" '+(row?.prepaymentId===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label>';
 if(kind==='costs')html+='<label>Rechnung aus der Sammlung<select name="fileId"><option value="">Ohne Beleg</option>'+state.files.filter(f=>f.category==='rechnung').map(f=>'<option value="'+esc(f.id)+'" '+(row?.fileId===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label>';
 if(['tasks','decisions'].includes(kind)){
@@ -245,7 +327,7 @@ if(kind==='ideas')html+='<input type="hidden" name="fileId" value="'+esc(row?.fi
 if(kind==='purchases')html+='<label>Stand<select name="stage">'+Object.entries({anfrage:'Anfrage',angebot:'Angebot',bestellung:'Auftrag / Bestellung',rechnung:'Rechnung'}).map(([v,t])=>'<option value="'+v+'" '+(row?.stage===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('supplier','Lieferant',row?.supplier)+field('amount','Gesamtbetrag (€)',row?.amount||0,'number',true)+field('paidAmount','Bereits bezahlt (€)',row?.paidAmount||0,'number',true)+field('invoiceDate','Rechnungsdatum',row?.invoiceDate,'date')+field('dueDate','Fälligkeit',row?.dueDate,'date')+field('paidDate','Zahlungsdatum',row?.paidDate,'date')+'<p class="muted">Offen / teilweise bezahlt / bezahlt ergibt sich aus Gesamtbetrag und Zahlung.</p>';
 if(['tasks','decisions','purchases'].includes(kind)&&row?.sourceIdea)html+='<input type="hidden" name="sourceIdea" value="'+esc(row.sourceIdea)+'"><p><a href="#ideas/'+encodeURIComponent(row.sourceIdea)+'">Ursprüngliche Idee öffnen</a></p>';
 html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.person)+field('date',kind==='tasks'||kind==='decisions'?'Termin':'Datum',row?.date||(cash&&!row?localDate():''),'date',cash)+`<label>${kind==='mails'?'Mailtext':'Notizen / Details'}<textarea name="notes">${esc(row?.notes||'')}</textarea></label>`;}}
- if(row&&!copy)html+=wa(row,kind);html+='<div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button>'+ (row&&!copy?'<button type="button" data-delete>Eintrag löschen</button>':'')+'</div>';$('#edit-form').innerHTML=html;if(['budget','purchases'].includes(kind))$('#edit-form').querySelectorAll('input[type=number]').forEach(el=>el.min=0);if(!$('#editor').open)$('#editor').showModal();message('');}
+ if(row&&!copy)html+=wa(row,kind);html+='<div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button>'+ (row&&!copy?'<button type="button" data-delete>Eintrag löschen</button>':'')+'</div>';$('#edit-form').innerHTML=html;if(kind==='costs')bindDeposit($('#edit-form'),row);if(['budget','purchases'].includes(kind))$('#edit-form').querySelectorAll('input[type=number]').forEach(el=>el.min=0);if(!$('#editor').open)$('#editor').showModal();message('');}
  async function load(){state=await api('state');if(actor.admin)users=await api('users');render();if(page==='Mails')await loadMailbox();}
  $('#login-form').onsubmit=async e=>{e.preventDefault();try{await api('login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await boot();message('');}catch(err){message(err.message,true);}};
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
@@ -258,8 +340,8 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  else openBankEditor(row);
  }else if(b.dataset.action){pendingFiles=[];uploadPurchase='';openEditor(b.dataset.action);}else if(b.dataset.copy){const source=state[b.dataset.kind||'tasks'].find(r=>r.id===b.dataset.copy);if(!source)throw Error('Aufgabe nicht mehr vorhanden. Bitte neu laden.');openEditor(b.dataset.kind||'tasks',source,true);}else if(b.dataset.edit)openEditor(b.dataset.edit,state[b.dataset.edit==='cash-entry'?'costs':b.dataset.edit].find(r=>r.id===b.dataset.id));else if(b.dataset.vehicle){vehicle=b.dataset.vehicle;$('#vehicle').value=vehicle;page='Aufgaben';render();}else if(b.hasAttribute('data-close'))$('#editor').close();else if(b.hasAttribute('data-delete')){if(!confirm('Diesen Eintrag löschen?'))return;state=await api(`items/${editing.kind}/${editing.row.id}`,{method:'DELETE',body:{version:editing.row.version}});$('#editor').close();render();}else if(b.dataset.view){const r=state.files.find(r=>r.id===b.dataset.view);$('#preview').innerHTML=r.type==='application/pdf'?`<iframe title="${esc(r.name)}" src="/camper/api/files/${r.id}"></iframe><a target="_blank" rel="noopener" href="/camper/api/files/${r.id}">PDF separat öffnen</a>`:`<img alt="${esc(r.name)}" src="/camper/api/files/${r.id}">`;$('#viewer').showModal();}else if(b.id==='close-viewer'){$('#viewer').close();$('#preview').innerHTML='';}else if(b.dataset.user){await api('users/'+b.dataset.user,{method:'PATCH',body:{disabled:b.dataset.disabled==='true'}});await load();}else if(b.id==='logout'){await api('logout',{method:'POST'});location.reload();}}catch(err){message(err.message,true);}});
  $('#edit-form').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const submit=e.target.querySelector('[type=submit]');const submitLabel=submit.textContent;submit.disabled=true;submit.textContent='Wird gespeichert …';e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=true);message('Wird gespeichert … bitte warten.');const b=Object.fromEntries(new FormData(e.target)),{kind,row}=editing;try{if(kind==='file'||kind==='import-attachment'){if(kind==='file')state=await api('files/'+row.id,{method:'PATCH',body:{...b,version:row.version||1}});else{const at=editing.attachment;state=await api('mailbox/messages/'+encodeURIComponent(at.messageId)+'/attachments/'+encodeURIComponent(at.attachmentId)+'/import',{method:'POST',body:b});}$('#editor').close();render();message('Anlage abgelegt unter '+categoryLabels[b.category]+'.');return;}if(kind==='send'){await sendComposer(e.target,b);return;}if(kind==='bank-row'){
- const body={previous:row,fileId:b.fileId,prepaymentId:b.prepaymentId};
- if(Number(row.amount)>0)body.payer=b.payer;else body.egonPercent=Number(b.egonPercent);
+ const body={previous:row,fileId:b.fileId,prepaymentId:b.prepaymentId,displayLabel:b.displayLabel};
+ if(Number(row.amount)>0)Object.assign(body,incomePayload(b,row.currency));else body.egonPercent=Number(b.egonPercent);
  bank=await api('man-tge/rows/'+encodeURIComponent(row.id),{method:'PATCH',body});
  }else if(kind==='user'){await api('users',{method:'POST',body:b});users=await api('users');}else if(kind==='budget')state=await api('budget',{method:'PUT',body:{egon:Number(b.egon),elio:Number(b.elio),revision:state.revision}});else if(kind.startsWith('upload')){
 const files=pendingFiles.length?pendingFiles.slice():Array.from(e.target.elements.file.files);
@@ -275,7 +357,7 @@ state=await api('files?'+q,{method:'POST',raw:true,headers:{'Content-Type':'appl
 await attachAutoPreview(file,state.files.at(-1));
 pendingFiles.shift();count++;}
 uploadPurchase='';
-}else{if(['tasks','decisions'].includes(kind)){b.types=new FormData(e.target).getAll('types');if(!b.types.length)throw Error('Mindestens eine Eintragsart auswählen.');}if(b.amount)b.amount=Number(b.amount);if(row)b.version=row.version;state=await api('items/'+kind+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body:b});}$('#editor').close();render();message('Gespeichert.');}catch(err){message(err.message,true);if(err.message.includes('inzwischen')){if(kind==='bank-row')await loadBank();await load();}}finally{busy=false;submit.disabled=false;submit.textContent=submitLabel;e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
+}else{if(['tasks','decisions'].includes(kind)){b.types=new FormData(e.target).getAll('types');if(!b.types.length)throw Error('Mindestens eine Eintragsart auswählen.');}if(kind==='costs'&&b.status==='einzahlung'){Object.assign(b,incomePayload(b,'EUR'));delete b.egonShare;}if(b.amount)b.amount=Number(b.amount);if(row)b.version=row.version;state=await api('items/'+kind+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body:b});}$('#editor').close();render();message('Gespeichert.');}catch(err){message(err.message,true);if(err.message.includes('inzwischen')){if(kind==='bank-row')await loadBank();await load();}}finally{busy=false;submit.disabled=false;submit.textContent=submitLabel;e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
  $('#editor').addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  async function boot(){try{actor=await api('me');$('#login').hidden=true;$('#app').hidden=false;$('#account').innerHTML=esc(actor.name)+(actor.admin?'':' <button id="logout">Abmelden</button>');await load();resolveLink();loadDrive().then(()=>{if(['Pläne & Dateien','Ideen & Inspiration'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});loadBank().then(()=>{if(['Start','Budget & Einkauf'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});}catch(err){$('#login').hidden=false;$('#app').hidden=true;message('Bitte mit deinem Camper-Zugang anmelden.');}}
 
