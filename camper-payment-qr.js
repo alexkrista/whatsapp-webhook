@@ -23,7 +23,9 @@ function invoiceTerms(input){
  if(!Number.isSafeInteger(totalMinor)||totalMinor<=0||totalMinor>99999999999)throw Error('Bitte den vollständigen EUR-Rechnungsbetrag in Cent prüfen.');
  const bic=field(input.bic,11).toUpperCase();
  if(bic&&!/^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/.test(bic))throw Error('Bitte den BIC der Empfängerbank prüfen.');
- return {totalMinor,currency:'EUR',payee:field(input.payee,70),iban:normalizeIban(input.iban),bic,reference:field(input.reference,140)};
+ const payable=input.payableMinor;
+ if(payable!=null&&(!Number.isSafeInteger(payable)||payable<=0||payable>totalMinor))throw Error('Der ausgewiesene Zahlbetrag ist ungültig.');
+ return {totalMinor,...(payable==null?{}:{payableMinor:payable}),currency:'EUR',payee:field(input.payee,70),iban:normalizeIban(input.iban),bic,reference:field(input.reference,140)};
 }
 function paymentPayload(terms,due){
  if(!terms||terms.currency!=='EUR'||!terms.payee||!terms.iban||!terms.reference)throw Error('Für den Zahlungs-QR bitte Empfänger, IBAN und Zahlungsreferenz ergänzen.');
@@ -42,4 +44,4 @@ function paymentPayload(terms,due){
  if(Buffer.byteLength(payload)>331)throw Error('Der Zahlungszweck ist für einen SEPA-QR zu lang.');
  return payload;
 }
-module.exports={invoiceTerms,paymentPayload};
+module.exports={invoiceTerms,paymentPayload,normalizeIban};

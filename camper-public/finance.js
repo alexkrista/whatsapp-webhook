@@ -39,7 +39,7 @@ function camperFinance(state, bank, vehicle = 'all') {
     const order = file.purchaseId || (links?.size === 1 && [...links][0]);
     return purchases.has(order) ? 'p:' + order : 'f:' + file.id;
   }
-  const groups = new Map();
+  const groups = new Map(), advancePaid = new Map();
   function group(id) {
     if (!groups.has(id)) groups.set(id, {cash: 0, invoices: [], direct: new Map()});
     return groups.get(id);
@@ -64,6 +64,7 @@ function camperFinance(state, bank, vehicle = 'all') {
     const invoice = receipt?.category === 'rechnung' ? receipt : null;
     add(!invoice && row.prepaymentId ? 'advance' : 'paid', label, value, Math.round(value * (row.egonPercent ?? 50) / 100));
 
+    if (proof?.category === 'vorkasse') advancePaid.set(proof.id, (advancePaid.get(proof.id) || 0) + value);
     const key = groupKey(invoice || proof);
     if (!key) continue;
     const account = group(key);
@@ -87,8 +88,16 @@ function camperFinance(state, bank, vehicle = 'all') {
       const single = account.invoices.length === 1;
       const paid = single ? settled : account.direct.get(invoice.id) || 0;
       const ambiguous = (!single && settled > directTotal) || linkedOrders.get(invoice.id)?.size > 1;
-      invoiceDue.set(invoice.id, {due: Math.max(0, total - paid), ambiguous});
+      invoiceDue.set(invoice.id, {due: Math.min(invoice.paymentTerms.payableMinor ?? total, Math.max(0, total - paid)), ambiguous});
     }
+  }
+
+  for (const file of files.values()) {
+    if (file.category !== 'vorkasse' || !file.paymentTerms?.totalMinor) continue;
+    const total = file.paymentTerms.totalMinor, paid = advancePaid.get(file.id) || 0;
+    const purchase = purchases.get(file.purchaseId);
+    const unsettledAssignment = purchase && Math.max(cents(purchase.paidAmount), groups.get('p:' + purchase.id)?.cash || 0) > paid;
+    invoiceDue.set(file.id, {due: Math.min(file.paymentTerms.payableMinor ?? total, Math.max(0, total - paid)), ambiguous: Boolean(unsettledAssignment && total > paid)});
   }
 
   function sum(items) { return items.reduce((total, item) => total + item.value, 0); }
