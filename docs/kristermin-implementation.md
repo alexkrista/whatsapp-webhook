@@ -1,4 +1,6 @@
-# KRISTERMIN – Entwicklungsstand 30.11.2026
+# KRISTERMIN – direkter Wechsel von eTermin, 30.11.2026
+
+Der Betreiber hat eTermin zum 31.12.2026 gekündigt. Keine zukünftigen Termine sind zu übernehmen. Kein Parallelbetrieb: nach geprüfter Freischaltung ersetzt KRISTERMIN die eTermin-Buchungsseite. Outlook bleibt direkt angebunden. eTermin ist nur noch Archivquelle.
 
 ## Implementiert und lokal geprüft
 
@@ -10,17 +12,19 @@
 - Mailtexte enthalten Portal-Anleitung und Zugangsdaten, keine Upload-Links. Anbieterabsage enthält Entschuldigung und verfügbare Alternativen, soweit abrufbar.
 - eTermin-Pflichtfelder im öffentlichen Formular überprüft und in `kristermin-config.js` erfasst. Es wurde kein Termin gebucht.
 
-## Noch nicht live-fähig
+## Anbindungen und Freischaltung
 
-Der Server registriert das Portal nur mit `KRISTERMIN_PORTAL_ENABLED=true`; Buchung und Worker bleiben im Server bewusst deaktiviert. Dieser Stand ersetzt eTermin nicht.
+`KRISTERMIN_PORTAL_ENABLED=true` registriert das Portal, `/termin` und `/kristermin-admin`. Buchung und Versand werden ausdrücklich über `KRISTERMIN_BOOKING_ENABLED` und `KRISTERMIN_NOTIFICATIONS_ENABLED` aktiviert. Die Betreiberoberfläche verwendet die vorhandene Administrator-Anmeldung.
 
-Vor Freischaltung fehlen:
+Implementierte Anbindungen und verbleibende Betriebsprüfungen:
 
-1. Produktiver eTermin/Outlook-Adapter einschließlich Import vorhandener Buchungen, eindeutiger externer IDs, Konfliktprüfung, Wiederholung und Abgleich von Storno/Änderung. `calendar.create`, `calendar.reschedule`, `calendar.cancel` müssen externen und lokalen Zustand konsistent koordinieren. `calendar.busy` wird an den Kern weitergereicht; Fehler dürfen nicht als freie Zeiten gelten. Ein direkter zweiter Outlook-Schreiber ohne eTermin-Abgleich reicht nicht.
-2. Produktiver Versandadapter mit prüfbarer Annahme/Zustellung. Für WhatsApp darf fehlende Versandmöglichkeit nicht als Erfolg gelten. Es wurden keine WhatsApp-Vorlagen angelegt und keine Nachrichten geschickt.
-3. Geprüfte Betreiberkontakte, dediziertes dauerhaftes `KRISTERMIN_CREDENTIAL_KEY`, Arbeitszeit-Ausnahmen und Entscheidung zur bisherigen eTermin-Erinnerung (Doppelversand vermeiden).
-4. Öffentliches Buchungsformular mit allen Pflichtfeldern und Betreiberoberfläche, sowie sichtbarer Einstieg vom bestehenden Kundenportal. Der vorhandene Pilot bietet die Kundenverwaltung eines bereits erstellten Termins.
-5. End-to-End-Test über die echten Anbindungen, anschließend kontrollierte Aktivierung.
+1. Direkter Outlook-Client mit UTC-Zeiten, Eigentumsmarkierung, Transaktionskennungen und geschützten Änderungen. Eigene Buchungen werden serialisiert. Unklare Erstellung wird abgeglichen, nicht blind wiederholt. Graph bietet keine atomare Reservierung gegenüber gleichzeitigen manuellen Fremdbuchungen.
+2. Dauerhafte Versandbelege unterscheiden angenommen von zugestellt. Unklare Transportausgänge werden zur Prüfung blockiert. WhatsApp wird nur mit freigegebenen Vorlagen für booked/reminder/cancelled/rescheduled aktiviert; andernfalls bleibt E-Mail aktiv.
+3. Betreiber-E-Mail über `KRISTERMIN_PROVIDER_EMAIL`; WhatsApp über `KRISTERMIN_PROVIDER_WHATSAPP` oder CHEF_PHONE. Der Zugangsschlüssel kommt aus `KRISTERMIN_CREDENTIAL_KEY` oder wird einmalig auf dem persistenten Volume in `_system/kristermin/credential.key` mit Modus 0600 erzeugt. Zusammen mit dem Terminspeicher sichern.
+4. Öffentliches Buchungsformular mit bestätigten Pflichtfeldern, Betreiberoberfläche, Unterlagen-Downloads und persönlichen Absagen sind implementiert. Website-Buchungslink muss beim Wechsel auf `/termin` zeigen.
+5. Vor dem Wechsel Archiv, Outlook, SMTP und neue Oberflächen prüfen; eTermin-Onlinebuchung ausschalten und KRISTERMIN freischalten. Kündigung ist bereits erfolgt. Keine erneute Vertragsänderung ausführen.
+
+Der geschützte Endpunkt `/admin/api/kristermin/readiness` zeigt Build `KRISTERMIN-20261130.1` und prüft die echte Outlook-Leseverbindung. Erst nach erfolgreichem Deployment und Laufzeitprüfung live melden. Brain-PC-Dienste werden nicht verändert oder neu gestartet.
 
 ## Adaptervertrag
 
