@@ -130,7 +130,7 @@
  }
  function organizeFile(row,attachment){editing={kind:attachment?'import-attachment':'file',row,attachment};$('#edit-form').innerHTML='<h2>'+ (attachment?'Mail-Anhang ablegen':'Datei verschieben')+'</h2><p>'+esc(row.name)+'</p><label>Ablage<select name="category">'+Object.entries(categoryLabels).filter(([k])=>!['mail','idee'].includes(k)).map(([k,v])=>'<option value="'+k+'" '+(row.category===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Camper<select name="vehicle">'+options(['both','egon','elio'],row.vehicle||(vehicle==='all'?'both':vehicle))+'</select></label><label>Zu Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>'+state.purchases.map(p=>'<option value="'+p.id+'" '+(row.purchaseId===p.id?'selected':'')+'>'+esc(p.title)+' · '+esc(labels[p.vehicle])+'</option>').join('')+'</select></label><p class="muted">'+(attachment?'Der Anhang wird in der Camperwerkstatt gespeichert. Das Original bleibt in der Mail.':'Die Datei erhält die gewählte Ablage; der Inhalt bleibt erhalten.')+'</p><div class="actions"><button type="submit" class="primary">Ablegen</button><button type="button" data-close>Abbrechen</button></div>';restrictReceiptVehicle($('#edit-form'));if(!$('#editor').open)$('#editor').showModal();}
 
- function message(text,error=false){$('#message').textContent=text;$('#message').className=error?'error':'';const dialog=$('#editor');if(dialog?.open){let status=$('#editor-status');if(!status){status=document.createElement('p');status.id='editor-status';status.setAttribute('aria-live','polite');const form=$('#edit-form');form.insertBefore(status,form.querySelector('.actions'));}status.textContent=text;status.className='editor-status'+(error?' error':'');status.setAttribute('role',error?'alert':'status');}}
+ function message(text,error=false){$('#message').textContent=text;$('#message').className=error?'error':'';const dialog=$('#editor');if(dialog?.open){let status=$('#editor-status');if(!status){status=document.createElement('p');status.id='editor-status';status.setAttribute('aria-live','polite');const form=$('#edit-form');form.insertBefore(status,form.querySelector(':scope > .actions'));}status.textContent=text;status.className='editor-status'+(error?' error':'');status.setAttribute('role',error?'alert':'status');}}
 
  async function api(url,opts={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),opts.timeout||(opts.raw?120000:45000));try{const res=await fetch('/camper/api/'+url,{...opts,signal:opts.signal||controller.signal,headers:{...(opts.body&&!opts.raw?{'Content-Type':'application/json'}:{}),...opts.headers},body:opts.body&&!opts.raw?JSON.stringify(opts.body):opts.body});const data=await res.json().catch(()=>({error:'Serverantwort konnte nicht gelesen werden.'}));if(!res.ok)throw Error(data.error||'Zugriff nicht möglich.');return data;}catch(e){if(e.name==='AbortError')throw Error('Der Server antwortet gerade nicht. Bitte zuerst prüfen, ob der Eintrag bereits gespeichert wurde, bevor du nochmals speicherst.');if(e.message==='Failed to fetch'||e.message==='fetch failed')throw Error('Verbindung unterbrochen. Bitte prüfen, ob der Eintrag bereits gespeichert wurde. Deine Eingaben bleiben hier erhalten.');throw e;}finally{clearTimeout(timer);}}
 
@@ -409,11 +409,18 @@
    const file=docs.get(id);
    return file?`<a href="/camper/api/files/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="${esc(file.name)}">${label}</a>`:'';
   }
+  function missingInvoice(row){
+   const parts=paymentInvoiceParts(row);
+   return !parts.length||!balancedInvoiceSplit(row)||parts.some(part=>docs.get(part.fileId)?.category!=='rechnung');
+  }
   const body=rows.map(row=>{
    const amount=Number(row.amount), percent=row.egonPercent??50;
    const assignment=amount>0?incomeLabel(row):row.manual?(labels[row.vehicle]||'Manuell'):`Egon ${percent} % · Elio ${100-percent} %`;
-   const files=[docLink(row.prepaymentId,'Vorkasse'),docLink(row.fileId,'Rechnung')].filter(Boolean);
-   const missing=!(docs.has(row.fileId)&&docs.get(row.fileId).category==='rechnung');
+   const invoices=paymentInvoiceParts(row).map(part=>docLink(part.fileId,row.invoiceAllocations?.length?
+    esc(docs.get(part.fileId)?.name||'Rechnung')+' ('+esc(bankMoney(part.amountMinor/100,'EUR'))+')':'Rechnung'));
+   const files=[docLink(row.prepaymentId,'Vorkasse'),...invoices].filter(Boolean);
+   if(!balancedInvoiceSplit(row))files.push('<strong>Aufteilung prüfen</strong>');
+   const missing=missingInvoice(row);
    const origin=row.manual?'manual':'bank', id=esc(row.id);
    return `<tr data-ledger-row ${missing?'data-missing-invoice':''} ${bankMissingOnly&&!missing?'hidden':''}>
     <td class="ledger-date">${esc(row.date.split('-').reverse().join('.'))}</td>
@@ -438,7 +445,7 @@
    ${rows.length?`<div class="ledger-scroll" role="region" aria-label="Buchungsliste" tabindex="0"><table class="ledger-table"><thead><tr>
     <th>Datum</th><th>Bezeichnung</th><th class="ledger-money">Ein</th><th class="ledger-money">Aus</th><th>Zuordnung</th><th>Belege</th><th>Aktionen</th>
     </tr></thead><tbody>${body}</tbody></table></div>`:''}
-   <p class="ledger-empty" ${rows.length&&(!bankMissingOnly||rows.some(r=>docs.get(r.fileId)?.category!=='rechnung'))?'hidden':''}>${rows.length?'Alle Buchungen haben eine Rechnung.':'Keine Buchungen erfasst.'}</p></article>`;
+   <p class="ledger-empty" ${rows.length&&(!bankMissingOnly||rows.some(missingInvoice))?'hidden':''}>${rows.length?'Alle Buchungen haben eine Rechnung.':'Keine Buchungen erfasst.'}</p></article>`;
  }
  document.addEventListener('change',event=>{
   if(event.target.id!=='man-beleg-filter')return;
@@ -447,6 +454,76 @@
   for(const row of rows)row.hidden=bankMissingOnly&&!row.hasAttribute('data-missing-invoice');
   ledger.querySelector('.ledger-empty').hidden=[...rows].some(row=>!row.hidden);
  });
+ function bindInvoiceSplit(form,row,isBank=false){
+  const select=form.elements.fileId, single=select.closest('label');
+  const status=form.elements.status, amount=form.elements.amount, currency=isBank?row.currency:'EUR';
+  const eligible=()=>currency==='EUR'&&(isBank?Number(row.amount)<0:status.value==='bezahlt');
+  const debit=()=>isBank?-Number(row.amount):amount.valueAsNumber;
+  if(isBank&&!eligible()&&!row.invoiceAllocations?.length)return;
+  const block=document.createElement('div');
+  single.after(block);
+  const original=row.invoiceAllocations||[];
+  let parts=original.map(part=>({...part})),split=parts.length>0;
+  const invoices=state.files.filter(f=>f.category==='rechnung');
+  const totals=camperFinance(isBank?state:{...state,costs:state.costs.filter(c=>c.id!==row.id)},
+   isBank?{rows:(bank?.rows||[]).filter(r=>r.id!==row.id)}:bank).invoiceDue;
+  const money=cents=>bankMoney(cents/100,'EUR');
+  function fillAmount(index){
+   const part=parts[index],due=totals.get(part.fileId);
+   if(part.amountMinor||!part.fileId)return;
+   const remainder=Math.round(debit()*100)-parts.reduce((sum,p)=>sum+(p.amountMinor||0),0);
+   if(remainder>0&&due&&!due.ambiguous&&due.due>0)part.amountMinor=Math.min(remainder,due.due);
+   else if(remainder>0&&parts.every((p,i)=>i===index||p.amountMinor>0))part.amountMinor=remainder;
+  }
+  function balance(){
+   if(!split)return;
+   const total=Math.round(debit()*100),assigned=parts.reduce((sum,p)=>sum+(p.amountMinor||0),0),rest=total-assigned;
+   block.querySelector('output').textContent=eligible()&&Number.isSafeInteger(total)?
+    'Zugeordnet '+money(assigned)+' von '+money(total)+' · '+(rest>=0?'Noch aufzuteilen '+money(rest):'Zu viel zugeordnet '+money(-rest)):
+    'Für diese Aufteilung ist ein Ausgang in Euro erforderlich.';
+  }
+  function renderSplit(){
+   single.hidden=split;select.disabled=split;
+   block.hidden=!eligible()&&!split;
+   if(!split){
+    block.innerHTML='<button type="button" data-add-invoice>Weitere Rechnung hinzufügen</button>';
+    return;
+   }
+   block.innerHTML='<fieldset class="payment-invoices"><legend>Rechnungen dieser Zahlung</legend>'+
+    parts.map((part,index)=>`<div class="payment-invoice" data-part="${index}">
+     <label>Rechnung ${index+1}<select data-invoice required><option value="">Rechnung wählen</option>${invoices.map(f=>`<option value="${esc(f.id)}" ${f.id===part.fileId?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label>
+     <label>Teilbetrag (€)<input data-part-amount type="number" min="0.01" step="0.01" required value="${part.amountMinor>0?(part.amountMinor/100).toFixed(2):''}"></label>
+     ${parts.length>2?'<button type="button" data-remove-part aria-label="Rechnung '+(index+1)+' entfernen">Entfernen</button>':''}</div>`).join('')+
+    '<output aria-live="polite"></output><div class="actions"><button type="button" data-add-invoice>Weitere Rechnung hinzufügen</button><button type="button" data-single-invoice>Zur Einzelrechnung</button></div></fieldset>';
+   balance();
+  }
+  block.addEventListener('click',event=>{
+   const button=event.target.closest('button');if(!button)return;
+   if(button.hasAttribute('data-add-invoice')){
+    if(!split){split=true;parts=[{fileId:select.value,amountMinor:0}];}
+    parts.push({fileId:'',amountMinor:0});if(parts.length===2)fillAmount(0);
+   }else if(button.hasAttribute('data-single-invoice')){
+    select.value=parts.find(p=>p.fileId)?.fileId||'';split=false;parts=[];
+   }else if(button.hasAttribute('data-remove-part'))parts.splice(Number(button.closest('[data-part]').dataset.part),1);
+   else return;
+   renderSplit();
+  });
+  block.addEventListener('change',event=>{
+   if(!event.target.matches('[data-invoice]'))return;
+   const line=event.target.closest('[data-part]'),idx=Number(line.dataset.part);
+   parts[idx].fileId=event.target.value;fillAmount(idx);
+   if(parts[idx].amountMinor)line.querySelector('input').value=(parts[idx].amountMinor/100).toFixed(2);
+   balance();
+  });
+  block.addEventListener('input',event=>{
+   if(!event.target.matches('[data-part-amount]'))return;
+   parts[Number(event.target.closest('[data-part]').dataset.part)].amountMinor=Math.round(event.target.valueAsNumber*100)||0;balance();
+  });
+  status?.addEventListener('change',renderSplit);amount?.addEventListener('input',balance);
+  editing.invoiceSplit=()=>split?{fileId:'',invoiceAllocations:validateInvoiceSplit(parts,eligible()?debit():0,currency,invoices)}:
+   original.length?{invoiceAllocations:[]}: {};
+  renderSplit();
+ }
  function openBankEditor(row){
   editing={kind:'bank-row',row};
   const inbound=Number(row.amount)>0;
@@ -467,6 +544,7 @@
    ${fileField('fileId','Rechnung',state.files.filter(f=>f.category==='rechnung'))}
    <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button></div>`;
   if(inbound)bindDeposit($('#edit-form'),row);
+  bindInvoiceSplit($('#edit-form'),row,true);
   $('#editor').showModal();message('');
  }
  document.addEventListener('input',event=>{
@@ -585,7 +663,7 @@ if(kind==='ideas')html+='<input type="hidden" name="fileId" value="'+esc(row?.fi
 if(kind==='purchases')html+='<label>Stand<select name="stage">'+Object.entries({anfrage:'Anfrage',angebot:'Angebot',bestellung:'Auftrag / Bestellung',rechnung:'Rechnung'}).map(([v,t])=>'<option value="'+v+'" '+(row?.stage===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+field('supplier','Lieferant',row?.supplier)+field('amount','Gesamtbetrag (€)',row?.amount||0,'number',true)+field('paidAmount','Bereits bezahlt (€)',row?.paidAmount||0,'number',true)+field('invoiceDate','Rechnungsdatum',row?.invoiceDate,'date')+field('dueDate','Fälligkeit',row?.dueDate,'date')+field('paidDate','Zahlungsdatum',row?.paidDate,'date')+'<p class="muted">Offen / teilweise bezahlt / bezahlt ergibt sich aus Gesamtbetrag und Zahlung.</p>';
 if(['tasks','decisions','purchases'].includes(kind)&&row?.sourceIdea)html+='<input type="hidden" name="sourceIdea" value="'+esc(row.sourceIdea)+'"><p><a href="#ideas/'+encodeURIComponent(row.sourceIdea)+'">Ursprüngliche Idee öffnen</a></p>';
 html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.person)+field('date',kind==='tasks'||kind==='decisions'?'Termin':'Datum',row?.date||(cash&&!row?localDate():''),'date',cash)+`<label>${kind==='mails'?'Mailtext':'Notizen / Details'}<textarea name="notes">${esc(row?.notes||'')}</textarea></label>`;}}
- if(row&&!copy)html+=wa(row,kind);html+='<div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button>'+ (row&&!copy?'<button type="button" data-delete>Eintrag löschen</button>':'')+'</div>';$('#edit-form').innerHTML=html;if(kind==='upload')restrictReceiptVehicle($('#edit-form'));if(kind==='costs')bindDeposit($('#edit-form'),row);if(['budget','purchases'].includes(kind))$('#edit-form').querySelectorAll('input[type=number]').forEach(el=>el.min=0);if(!$('#editor').open)$('#editor').showModal();message('');}
+ if(row&&!copy)html+=wa(row,kind);html+='<div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button>'+ (row&&!copy?'<button type="button" data-delete>Eintrag löschen</button>':'')+'</div>';$('#edit-form').innerHTML=html;if(kind==='upload')restrictReceiptVehicle($('#edit-form'));if(kind==='costs'){bindDeposit($('#edit-form'),row||{});bindInvoiceSplit($('#edit-form'),row||{});}if(['budget','purchases'].includes(kind))$('#edit-form').querySelectorAll('input[type=number]').forEach(el=>el.min=0);if(!$('#editor').open)$('#editor').showModal();message('');}
  async function load(){state=await api('state');if(actor.admin)users=await api('users');render();if(page==='Mails')await loadMailbox();}
  $('#login-form').onsubmit=async e=>{e.preventDefault();try{await api('login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await boot();message('');}catch(err){message(err.message,true);}};
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
@@ -606,7 +684,29 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
   const f=(restore?state.receiptTrash:state.files).find(f=>f.id===(b.dataset.receiptRestore||b.dataset.receiptTrash));
   if(!restore&&!confirm(f.name+' ('+categoryLabels[f.category]+') in den Papierkorb verschieben?'))return;
   b.disabled=true;
-  try{state=await api('files/'+encodeURIComponent(f.id)+'/trash',{method:'POST',body:{restore,version:f.version||1}});render();message(restore?'Beleg wiederhergestellt.':'Beleg im Papierkorb.');}finally{b.disabled=false;}
+  try{
+   state=await api('files/'+encodeURIComponent(f.id)+'/trash',{method:'POST',body:{restore,version:f.version||1}});
+   render();message(restore?'Beleg wiederhergestellt.':'Beleg im Papierkorb.');
+  }catch(err){
+   // The server may have saved the change even if the response was lost.
+   let fresh=null;
+   try{fresh=await api('state');}catch{}
+   if(fresh){
+    state=fresh;render();
+    if((restore?state.files:state.receiptTrash||[]).some(file=>file.id===f.id)){
+     message(restore?'Beleg wiederhergestellt.':'Beleg im Papierkorb.');return;
+    }
+   }
+   const text='„'+f.name+'“: '+err.message;
+   const action=[...document.querySelectorAll(restore?'[data-receipt-restore]':'[data-receipt-trash]')]
+    .find(button=>(button.dataset.receiptRestore||button.dataset.receiptTrash)===f.id);
+   if(action){
+    const parent=action.parentElement;let note=parent.querySelector('[data-receipt-error]');
+    if(!note){note=document.createElement('p');note.dataset.receiptError='';note.className='error';note.setAttribute('role','alert');parent.append(note);}
+    note.textContent=err.message;note.scrollIntoView({block:'nearest'});
+   }
+   message(text,true);
+  }finally{b.disabled=false;}
  }else if(b.dataset.readPayment){b.disabled=true;try{await scanInvoice(state.files.find(f=>f.id===b.dataset.readPayment));}finally{b.disabled=false;}}else if(b.dataset.budgetDetail){budgetInfo(b.dataset.budgetDetail);}else if(b.dataset.invoiceTerms){await openPaymentDetails(state.files.find(f=>f.id===b.dataset.invoiceTerms));}else if(b.dataset.paymentQr){await showPaymentQr(b.dataset.paymentQr);}else if(b.hasAttribute('data-drive-prepare')){b.disabled=true;try{message('OneDrive-Projektordner wird vorbereitet …');await api('onedrive/prepare',{method:'POST',body:{}});await loadDrive();render();message('Projektordner Camperwerkstatt mit Egon, Elio und Beide Camper ist vorbereitet.');}finally{b.disabled=false;}}else if(b.hasAttribute('data-drive-refresh')){await loadDrive();render();}else if(b.hasAttribute('data-drive-connect')){await connectMicrosoft(true);}else if(b.dataset.previewAdd){const input=$('#preview-upload');input.dataset.fileId=b.dataset.previewAdd;input.click();}else if(b.hasAttribute('data-preview-attachment')){const att=cloudDetail.attachments[Number(b.dataset.previewAttachment)],url=attachmentUrl(cloudDetail.id,att.id);if(!/\.(pdf|png|jpe?g)$/i.test(att.name)){message('Diesen Dateityp bitte über Öffnen / herunterladen öffnen.');return;}$('#preview').innerHTML='<button data-back-mail>Zurück zur Mail</button><h2>'+esc(att.name)+'</h2>'+(/\.pdf$/i.test(att.name)?'<iframe title="Anhang" src="'+url+'"></iframe>':'<img alt="'+esc(att.name)+'" src="'+url+'">');}else if(b.hasAttribute('data-back-mail')){$('#viewer').close();await openCloudMail(cloudDetail.id);}else if(b.hasAttribute('data-import-attachment')){const att=cloudDetail.attachments[Number(b.dataset.importAttachment)];organizeFile(att,{messageId:cloudDetail.id,attachmentId:att.id});}else if(b.dataset.organizeFile){organizeFile(state.files.find(f=>f.id===b.dataset.organizeFile));}else if(b.hasAttribute('data-compose')){openCompose();}else if(b.hasAttribute('data-reply')){openCompose(cloudDetail);}else if(b.hasAttribute('data-ms-connect')){await connectMicrosoft();}else if(b.dataset.mailFolder){mailFolder=b.dataset.mailFolder;await loadMailbox();}else if(b.hasAttribute('data-mail-refresh')){await loadMailbox();}else if(b.dataset.cloudmail){await openCloudMail(b.dataset.cloudmail);}else if(b.dataset.page){page=b.dataset.page;render();if(page==='Mails')await loadMailbox();}else if(b.dataset.fromIdea){const idea=state.ideas.find(r=>r.id===b.dataset.fromIdea);if(!idea)throw Error('Idee fehlt.');openEditor(b.dataset.target,{title:idea.title,vehicle:idea.vehicle,notes:idea.notes+'\n'+(idea.url||''),sourceIdea:idea.id},'idea');}else if(b.dataset.purchaseUpload){pendingFiles=[];uploadPurchase=b.dataset.purchaseUpload;openEditor('upload');}else if(b.hasAttribute('data-history')){showHistory(b.dataset.history,b.dataset.kind);}else if(b.hasAttribute('data-bank-refresh')){await loadBank();render();}else if(b.dataset.ledgerEdit||b.dataset.ledgerDelete){
  const manual=b.dataset.origin==='manual', id=b.dataset.ledgerEdit||b.dataset.ledgerDelete;
  const row=(manual?state.costs:bank.rows).find(r=>r.id===id);
@@ -654,7 +754,7 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  if(bank&&terms?.payee&&terms.iban&&terms.reference&&due?.due>0&&!due.ambiguous)await showPaymentQr(file.id);
  return;
  }if(kind==='file'||kind==='import-attachment'){if(kind==='file')state=await api('files/'+row.id,{method:'PATCH',body:{...b,version:row.version||1}});else{const at=editing.attachment;state=await api('mailbox/messages/'+encodeURIComponent(at.messageId)+'/attachments/'+encodeURIComponent(at.attachmentId)+'/import',{method:'POST',body:b});}$('#editor').close();render();message('Anlage abgelegt unter '+categoryLabels[b.category]+'.');return;}if(kind==='send'){await sendComposer(e.target,b);return;}if(kind==='bank-row'){
- const body={previous:row,fileId:b.fileId,prepaymentId:b.prepaymentId,displayLabel:b.displayLabel};
+ const body={previous:row,fileId:b.fileId,prepaymentId:b.prepaymentId,displayLabel:b.displayLabel,...editing.invoiceSplit?.()};
  if(Number(row.amount)>0)Object.assign(body,incomePayload(b,row.currency));else body.egonPercent=Number(b.egonPercent);
  bank=await api('man-tge/rows/'+encodeURIComponent(row.id),{method:'PATCH',body});
  }else if(kind==='user'){await api('users',{method:'POST',body:b});users=await api('users');}else if(kind==='budget')state=await api('budget',{method:'PUT',body:{egon:Number(b.egon),elio:Number(b.elio),revision:state.revision}});else if(kind.startsWith('upload')){
@@ -682,7 +782,7 @@ if(files.length===1){
  const added=state.files.filter(f=>!beforeFiles.has(f.id)&&payableFile(f)&&(f.id===mailReceiptId||f.name===files[0].name));
  if(added.length===1){$('#editor').close();render();await scanInvoice(added[0]);return;}
 }
-}else{if(['tasks','decisions'].includes(kind)){b.types=new FormData(e.target).getAll('types');if(!b.types.length)throw Error('Mindestens eine Eintragsart auswählen.');}if(kind==='costs'&&b.status==='einzahlung'){Object.assign(b,incomePayload(b,'EUR'));delete b.egonShare;}if(b.amount)b.amount=Number(b.amount);if(row)b.version=row.version;state=await api('items/'+kind+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body:b});}$('#editor').close();render();message('Gespeichert.');}catch(err){message(err.message,true);if(err.message.includes('inzwischen')){if(kind==='bank-row')await loadBank();await load();}}finally{busy=false;submit.disabled=false;submit.textContent=submitLabel;e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
+}else{if(['tasks','decisions'].includes(kind)){b.types=new FormData(e.target).getAll('types');if(!b.types.length)throw Error('Mindestens eine Eintragsart auswählen.');}if(kind==='costs')Object.assign(b,editing.invoiceSplit?.());if(kind==='costs'&&b.status==='einzahlung'){Object.assign(b,incomePayload(b,'EUR'));delete b.egonShare;}if(b.amount)b.amount=Number(b.amount);if(row)b.version=row.version;state=await api('items/'+kind+(row?'/'+row.id:''),{method:row?'PATCH':'POST',body:b});}$('#editor').close();render();message('Gespeichert.');}catch(err){message(err.message,true);if(err.message.includes('inzwischen')){if(kind==='bank-row')await loadBank();await load();}}finally{busy=false;submit.disabled=false;submit.textContent=submitLabel;e.target.querySelectorAll('[data-close]').forEach(b=>b.disabled=false);}};
  $('#editor').addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  async function boot(){try{actor=await api('me');$('#login').hidden=true;$('#app').hidden=false;$('#account').innerHTML=esc(actor.name)+(actor.admin?'':' <button id="logout">Abmelden</button>');await load();resolveLink();loadDrive().then(()=>{if(['Pläne & Dateien','Ideen & Inspiration'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});loadBank().then(()=>{if(['Start','Budget & Einkauf'].includes(page)&&!$('#editor').open&&!document.activeElement?.matches('input,textarea,select'))render();});}catch(err){$('#login').hidden=false;$('#app').hidden=true;message('Bitte mit deinem Camper-Zugang anmelden.');}}
 

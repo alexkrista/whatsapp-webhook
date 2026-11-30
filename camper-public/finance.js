@@ -1,5 +1,34 @@
 'use strict';
 
+// Legacy single-receipt rows allocate the whole debit to fileId.
+function paymentInvoiceParts(row) {
+  if(row.invoiceAllocations?.length)return row.invoiceAllocations;
+  return row.fileId ? [{fileId:row.fileId,amountMinor:Math.round(Math.abs(Number(row.amount))*100)}] : [];
+}
+
+function balancedInvoiceSplit(row) {
+  if(!row.invoiceAllocations?.length)return true;
+  return row.currency==='EUR' && Number(row.amount)<0 &&
+    row.invoiceAllocations.reduce((sum,part)=>sum+part.amountMinor,0)===Math.round(Math.abs(Number(row.amount))*100);
+}
+
+function validateInvoiceSplit(parts, debit, currency, files) {
+  if(!Array.isArray(parts))throw Error('Ungültige Rechnungsaufteilung.');
+  if(!parts.length)return [];
+  if(!(debit>0)||currency!=='EUR')throw Error('Eine Rechnungsaufteilung ist für Ausgänge in Euro möglich.');
+  if(parts.length<2)throw Error('Bitte zwei Rechnungen auswählen oder zur Einzelrechnung wechseln.');
+  const available=new Set(files.filter(f=>f.category==='rechnung').map(f=>f.id)),used=new Set();
+  const result=parts.map(part=>{
+    if(!part||!available.has(part.fileId))throw Error('Bitte jede Rechnung aus der Sammlung auswählen.');
+    if(used.has(part.fileId))throw Error('Die gleiche Rechnung ist zweimal ausgewählt.');
+    if(!Number.isSafeInteger(part.amountMinor)||part.amountMinor<=0)throw Error('Bitte pro Rechnung einen positiven Teilbetrag eingeben.');
+    used.add(part.fileId);
+    return {fileId:part.fileId,amountMinor:part.amountMinor};
+  });
+  if(result.reduce((sum,p)=>sum+p.amountMinor,0)!==Math.round(debit*100))throw Error('Die Teilbeträge müssen in Summe genau den Zahlungsbetrag ergeben.');
+  return result;
+}
+
 // Used by the budget views and by the server when it issues an invoice QR.
 function camperFinance(state, bank, vehicle = 'all') {
   const files = new Map(state.files.map(file => [file.id, file]));
@@ -22,16 +51,26 @@ function camperFinance(state, bank, vehicle = 'all') {
     ...row, label: row.title, currency: 'EUR', egonPercent: percent(row.vehicle),
     amount: row.status === 'einzahlung' ? row.amount : -row.amount
   }));
-  const ledger = [...(bank?.rows || []), ...manual].filter(row => row.currency === 'EUR');
+  const allRows = [...(bank?.rows || []), ...manual];
+  const ledger = allRows.filter(row => row.currency === 'EUR');
+  const reviewInvoices = new Set();
+  for(const row of allRows){
+    if(!balancedInvoiceSplit(row))for(const part of paymentInvoiceParts(row))reviewInvoices.add(part.fileId);
+  }
 
   // A linked payment may join a standalone invoice to the order on its advance receipt.
   const linkedOrders = new Map();
   for (const row of ledger) {
     if (Number(row.amount) >= 0) continue;
-    const invoice = files.get(row.fileId), proof = files.get(row.prepaymentId);
-    if (invoice?.category !== 'rechnung' || invoice.purchaseId || !purchases.has(proof?.purchaseId)) continue;
-    if (!linkedOrders.has(invoice.id)) linkedOrders.set(invoice.id, new Set());
-    linkedOrders.get(invoice.id).add(proof.purchaseId);
+    const proof=files.get(row.prepaymentId);
+    if(!purchases.has(proof?.purchaseId)||!balancedInvoiceSplit(row))continue;
+    const invoices=paymentInvoiceParts(row).map(part=>files.get(part.fileId));
+    if(invoices.some(f=>f?.purchaseId && f.purchaseId!==proof.purchaseId))continue;
+    for(const invoice of invoices){
+      if(invoice?.category!=='rechnung'||invoice.purchaseId)continue;
+      if(!linkedOrders.has(invoice.id))linkedOrders.set(invoice.id,new Set());
+      linkedOrders.get(invoice.id).add(proof.purchaseId);
+    }
   }
   function groupKey(file) {
     if (!file) return '';
@@ -60,17 +99,23 @@ function camperFinance(state, bank, vehicle = 'all') {
     }
     if (!amount) continue;
     const value = -amount;
-    const receipt = files.get(row.fileId), proof = files.get(row.prepaymentId);
-    const invoice = receipt?.category === 'rechnung' ? receipt : null;
-    add(!invoice && row.prepaymentId ? 'advance' : 'paid', label, value, Math.round(value * (row.egonPercent ?? 50) / 100));
-
-    if (proof?.category === 'vorkasse') advancePaid.set(proof.id, (advancePaid.get(proof.id) || 0) + value);
-    const key = groupKey(invoice || proof);
-    if (!key) continue;
-    const account = group(key);
-    account.cash += value;
-    const billed = invoice || (proof?.category === 'rechnung' ? proof : null);
-    if (billed) account.direct.set(billed.id, (account.direct.get(billed.id) || 0) + value);
+    const proof=files.get(row.prepaymentId);
+    const parts=paymentInvoiceParts(row);
+    const hasInvoice=parts.some(part=>files.get(part.fileId)?.category==='rechnung');
+    add(!hasInvoice && row.prepaymentId ? 'advance' : 'paid', label, value, Math.round(value * (row.egonPercent ?? 50) / 100));
+    if(!balancedInvoiceSplit(row))continue;
+    if(proof?.category==='vorkasse')advancePaid.set(proof.id,(advancePaid.get(proof.id)||0)+value);
+    // Credit the cash to each order only for its own part of the payment.
+    for(const part of parts.length?parts:[{fileId:'',amountMinor:value}]){
+      const receipt=files.get(part.fileId);
+      const invoice=receipt?.category==='rechnung'?receipt:null;
+      const key=groupKey(invoice||proof);
+      if(!key)continue;
+      const account=group(key);
+      account.cash+=part.amountMinor;
+      const billed=invoice||(proof?.category==='rechnung'?proof:null);
+      if(billed)account.direct.set(billed.id,(account.direct.get(billed.id)||0)+part.amountMinor);
+    }
   }
 
   for (const [key, account] of groups) {
@@ -87,7 +132,7 @@ function camperFinance(state, bank, vehicle = 'all') {
       if (!total) continue;
       const single = account.invoices.length === 1;
       const paid = single ? settled : account.direct.get(invoice.id) || 0;
-      const ambiguous = (!single && settled > directTotal) || linkedOrders.get(invoice.id)?.size > 1;
+      const ambiguous = (!single && settled > directTotal) || linkedOrders.get(invoice.id)?.size > 1 || reviewInvoices.has(invoice.id);
       invoiceDue.set(invoice.id, {due: Math.min(invoice.paymentTerms.payableMinor ?? total, Math.max(0, total - paid)), ambiguous});
     }
   }
@@ -116,4 +161,4 @@ function possibleAccountName(value) {
     && !value.endsWith(':');
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = {camperFinance, possibleAccountName};
+if (typeof module !== 'undefined' && module.exports) module.exports = {camperFinance, possibleAccountName, paymentInvoiceParts, balancedInvoiceSplit, validateInvoiceSplit};

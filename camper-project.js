@@ -4,6 +4,17 @@ const scrypt=promisify(crypto.scrypt);
 const cookie='camper_session';
 const {pipeline}=require('node:stream/promises'),{Transform}=require('node:stream');
 const MAX_FILE=10*1024*1024;
+const {isDeepStrictEqual}=require('node:util');
+const {validateInvoiceSplit}=require('./camper-public/finance');
+
+function applyInvoiceSplit(value,requested,previous,debit,currency,files) {
+  if(requested===undefined && !previous?.invoiceAllocations?.length)return;
+  if(requested===undefined && value.fileId && previous?.invoiceAllocations?.length)
+    throw Error('Bitte die bestehende Rechnungsaufteilung unter Bearbeiten ändern.');
+  const parts=validateInvoiceSplit(requested??previous.invoiceAllocations,debit,currency,files);
+  if(parts.length && value.fileId)throw Error('Bitte Einzelrechnung oder Rechnungsaufteilung wählen.');
+  value.invoiceAllocations=parts;
+}
 const {initializeSuppliers,rememberSupplier,registerSupplierRoutes}=require('./camper-suppliers');
 const empty=()=>({revision:0,budget:{egon:0,elio:0},tasks:[],costs:[],hours:[],decisions:[],files:[],mails:[],ideas:[],purchases:[]});
 function createStore(dir,initialize=state=>state){let queue=Promise.resolve();const file=path.join(dir,'project.json');return {async read(){try{return initialize(Object.assign(empty(),JSON.parse(await fsp.readFile(file,'utf8'))));}catch(e){if(e.code==='ENOENT')return initialize(empty());throw e;}},update(fn){const op=queue.then(async()=>{const state=await this.read();await fn(state);state.revision++;await fsp.mkdir(dir,{recursive:true});const tmp=file+'.'+crypto.randomUUID()+'.tmp';await fsp.writeFile(tmp,JSON.stringify(state),{mode:0o600});await fsp.rename(tmp,file);return state;});queue=op.catch(()=>{});return op;}};}
@@ -113,7 +124,7 @@ function registerCamper(app,options={}){
        const keepSplit=old?.payer==='split'&&row.currency===old.currency&&Number(row.amount)===Number(old.amount);
        const payer=old?.payer==='split'&&!keepSplit?'':old?.payer||'';
        saved.set(row.id,{...row,fileId:old?.fileId||'',prepaymentId:old?.prepaymentId||'',payer,egonPercent:old?.egonPercent??50,
-         ...(old?.displayLabel?{displayLabel:old.displayLabel}:{}),...(keepSplit?{incomeEgonMinor:old.incomeEgonMinor}:{})});
+         ...(old?.invoiceAllocations?.length?{invoiceAllocations:old.invoiceAllocations}:{}),...(old?.displayLabel?{displayLabel:old.displayLabel}:{}),...(keepSplit?{incomeEgonMinor:old.incomeEgonMinor}:{})});
      }
      s.manTge={account:{id:account.id,name:'MAN TGE',balance:account.balance,currency:account.currency},fetchedAt:new Date(timestamp).toISOString(),rows:[...saved.values()]};
    });
@@ -144,7 +155,7 @@ function registerCamper(app,options={}){
  // Compare the displayed movement inside the write queue, including changes made by a new import.
  function currentMovement(bank,id,previous){
    const row=bank.manTge?.rows.find(entry=>entry.id===id);
-   if(!row || !previous || Object.keys(row).some(key=>row[key]!==previous[key])){
+   if(!row || !previous || Object.keys(row).some(key=>!isDeepStrictEqual(row[key],previous[key])) || !isDeepStrictEqual(row.invoiceAllocations||[],previous.invoiceAllocations||[])){
      throw Object.assign(Error('Die Buchung wurde inzwischen geändert. Bitte neu laden.'),{status:409});
    }
    return row;
@@ -175,7 +186,9 @@ function registerCamper(app,options={}){
        if(title&&title!==row.label)row.displayLabel=title;
        else delete row.displayLabel;
      }
-     Object.assign(row,{fileId,prepaymentId});
+     const links={fileId,prepaymentId};
+     applyInvoiceSplit(links,req.body.invoiceAllocations,row,-Number(row.amount),row.currency,files);
+     Object.assign(row,links);
    });
    res.json(saved.manTge);
  }));
@@ -217,6 +230,7 @@ function registerCamper(app,options={}){
    await bankStore.update(s=>{
      const row=s.manTge?.rows.find(entry=>entry.id===id);
      if(!row)throw Object.assign(Error('Buchung fehlt.'),{status:404});
+     if(kind==='rechnung'&&row.invoiceAllocations?.length)throw Object.assign(Error('Bitte die Rechnungsaufteilung unter Bearbeiten ändern.'),{status:409});
      if((row[field]||'')!==previousFileId)throw Object.assign(Error('Belegzuordnung wurde inzwischen geändert. Bitte aktualisieren.'),{status:409});
      if(typeof fileId!=='string'||(fileId&&!files.some(file=>file.id===fileId&&(kind==='vorkasse'||file.category==='rechnung'))))throw Error('Rechnungsbeleg nicht gefunden.');
      row[field]=fileId;
@@ -310,10 +324,11 @@ function registerCamper(app,options={}){
  }
  return details(kind,b,out);}
  router.put('/api/budget',wrap(async(req,res)=>{const b=req.body;if(!['egon','elio'].every(k=>Number.isFinite(b[k])&&b[k]>=0&&b[k]<100000000))throw Error('Budget ungültig.');res.json(await store.update(s=>{if(b.revision!==s.revision)throw Object.assign(Error('Projekt wurde inzwischen geändert. Bitte neu laden.'),{status:409});s.budget={egon:b.egon,elio:b.elio};}));}));
- router.post('/api/items/:kind',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.status(201).json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');if(kind==='purchases')value.supplier=rememberSupplier(s,value.supplier);const now=new Date().toISOString();s[kind].push({...stampDecision(kind,value,null,req.camperActor,now),id:crypto.randomUUID(),version:1,by:req.camperActor.name,created:now});}));}));
+ router.post('/api/items/:kind',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.status(201).json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');if(kind==='costs')applyInvoiceSplit(value,req.body.invoiceAllocations,null,value.status==='bezahlt'?value.amount:0,'EUR',s.files);if(kind==='purchases')value.supplier=rememberSupplier(s,value.supplier);const now=new Date().toISOString();s[kind].push({...stampDecision(kind,value,null,req.camperActor,now),id:crypto.randomUUID(),version:1,by:req.camperActor.name,created:now});}));}));
  router.patch('/api/items/:kind/:id',wrap(async(req,res)=>{const kind=req.params.kind;if(!kinds.includes(kind))return res.sendStatus(404);const value=validate(kind,req.body);res.json(await store.update(s=>{if(kind==='costs'&&value.prepaymentId&&!s.files.some(f=>f.id===value.prepaymentId))throw Error('Vorkassebeleg nicht gefunden.');if(kind==='costs'&&value.fileId&&!s.files.some(f=>f.id===value.fileId&&f.category==='rechnung'))throw Error('Rechnungsbeleg nicht gefunden.');const row=s[kind].find(x=>x.id===req.params.id);if(!row)throw Error('Eintrag fehlt.');if(row.version!==req.body.version)throw Object.assign(Error('Eintrag wurde inzwischen geändert. Bitte neu laden.'),{status:409});if(kind==='costs'&&value.status==='einzahlung'&&value.payer===undefined){
    Object.assign(value,depositAssignment(row.status==='einzahlung'?row.payer||'':'',row.incomeEgonMinor,value.amount,'EUR'));
  }
+ if(kind==='costs')applyInvoiceSplit(value,req.body.invoiceAllocations,row,value.status==='bezahlt'?value.amount:0,'EUR',s.files);
  if(kind==='purchases'&&value.supplier!==row.supplier)value.supplier=rememberSupplier(s,value.supplier);
  stampDecision(kind,value,row,req.camperActor);
  if(['tasks','decisions'].includes(kind)){const {history,...before}=row;row.history=[...(history||[]),{at:new Date().toISOString(),by:req.camperActor.name,before}];}
@@ -367,22 +382,31 @@ function registerCamper(app,options={}){
    s.receiptTrash||=[];
    const from=restore?s.receiptTrash:s.files,to=restore?s.files:s.receiptTrash;
    const index=from.findIndex(f=>f.id===req.params.id&&['rechnung','vorkasse'].includes(f.category));
-   if(index<0)throw Object.assign(Error('Beleg nicht gefunden. Bitte aktualisieren.'),{status:404});
+   if(index<0){
+    if(to.some(f=>f.id===req.params.id && ['rechnung','vorkasse'].includes(f.category)))return;
+    throw Object.assign(Error('Beleg nicht gefunden. Bitte aktualisieren.'),{status:404});
+   }
    const f=from[index];
    if((f.version||1)!==version)throw Object.assign(Error('Beleg geändert. Bitte aktualisieren.'),{status:409});
    if(!restore){
-    const linked=row=>row.fileId===f.id||row.prepaymentId===f.id;
-    if(s.costs.some(linked)||s.ideas.some(linked)||(bank.manTge?.rows||[]).some(linked)||f.purchaseId)
-     throw Error('Dieser Beleg ist schon zugeordnet. Bitte zuerst die Zuordnung lösen.');
+    const linked=row=>row.fileId===f.id||row.prepaymentId===f.id||row.invoiceAllocations?.some(part=>part.fileId===f.id);
+    const payment=s.costs.find(linked)||(bank.manTge?.rows||[]).find(linked);
+    if(payment)throw Error('Der Beleg ist der Buchung „'+(payment.displayLabel||payment.label||payment.title)+'“ zugeordnet. Öffne im Kassenbuch „Bearbeiten“ und wähle den richtigen Beleg.');
+    const idea=s.ideas.find(linked),purchase=s.purchases.find(p=>p.id===f.purchaseId);
+    if(idea)throw Error('Der Beleg ist der Idee „'+idea.title+'“ zugeordnet. Bitte zuerst den Beleg bei der Idee ändern.');
+    if(f.purchaseId)throw Error('Der Beleg ist dem Einkauf „'+(purchase?.title||'Einkaufsvorgang')+'“ zugeordnet. Öffne die Belegart auf der Karte und wähle „Kein Vorgang“.');
    }
    from.splice(index,1);f.version=(f.version||1)+1;to.push(f);
   }));
  }));
- router.patch('/api/files/:id',wrap(async(req,res)=>res.json(await store.update(s=>{
+ router.patch('/api/files/:id',receiptWrite(async(req,res)=>{
+ const bank=await bankStore.read();
+ res.json(await store.update(s=>{
  const f=s.files.find(f=>f.id===req.params.id);if(!f)throw Error('Datei fehlt.');
  if((f.version||1)!==req.body.version)throw Object.assign(Error('Datei wurde inzwischen geändert. Bitte neu laden.'),{status:409});
+ if(f.category==='rechnung' && req.body.category!=='rechnung' && [...s.costs,...(bank.manTge?.rows||[])].some(row=>row.invoiceAllocations?.some(part=>part.fileId===f.id)))throw Error('Diese Rechnung ist Teil einer Zahlungsaufteilung. Bitte zuerst die Zuordnung ändern.');
  Object.assign(f,fileAssignment(req.body,s),{version:(f.version||1)+1,updated:new Date().toISOString()});
- }))));
+ }));}));
 
  router.get('/api/files/:id',wrap(async(req,res)=>{const row=(await store.read()).files.find(x=>x.id===req.params.id);if(!row)return res.sendStatus(404);if(row.storage==='onedrive')return oneDrive.download(row,res);res.type(row.type);res.set('Content-Security-Policy',"default-src 'none'; sandbox");res.set('Content-Disposition',`${req.query.download||!['image/jpeg','image/png','image/webp','application/pdf','video/mp4','video/webm','video/quicktime'].includes(row.type)?'attachment':'inline'}; filename*=UTF-8''${encodeURIComponent(row.name).replace(/'/g,'%27')}`);res.sendFile(path.join(dir,'files',row.disk));}));
  router.get(['','/','/app.js','/finance.js','/style.css'],(req,res)=>{if(req.query.token&&['/',''].includes(req.path)){res.set('Referrer-Policy','no-referrer');if(!admin(req,res))return;return res.redirect(303,'/camper/');}const name=['/app.js','/style.css','/finance.js'].includes(req.path)?req.path.slice(1):'index.html';res.sendFile(path.join(__dirname,'camper-public',name));});

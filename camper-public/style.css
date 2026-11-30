@@ -125,3 +125,10 @@ dialog:has(.payment-review){width:min(1440px,97vw);max-height:94dvh;padding:clam
 .supplier-picks .check{display:flex;align-items:center;margin:0;padding:6px 0}
 .supplier-picks .check span{overflow-wrap:anywhere}
 .supplier-group>[data-assign-open]{margin-bottom:12px}
+
+.payment-invoices {min-width:0;border:1px solid #cbd6c9;border-radius:.5rem;padding:1rem}
+.payment-invoices legend {font-weight:650}
+.payment-invoice {display:grid;grid-template-columns:minmax(0,1fr) minmax(8rem,10rem) auto;gap:.6rem;align-items:end}
+.payment-invoice label {min-width:0}
+.payment-invoices output {display:block;margin:.7rem 0;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.payment-invoice{grid-template-columns:minmax(0,1fr) 7rem}.payment-invoice button{grid-column:1/-1;justify-self:start}}
