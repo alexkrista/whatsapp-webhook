@@ -504,11 +504,6 @@ def install(ns,client,write_allowed,csrf):
     def transactions():
         p=params('transactions');booking=request.args.get('booking','booked');direction=request.args.get('direction','')
         if booking not in {'booked','pending'} or direction not in {'','CRDT','DBIT'}:raise ConnectionError('Ungültiger Umsatzfilter.')
-        if booking=='booked':
-            cutoff='2025-11-26'
-            if p['max-booking-date'] < cutoff:
-                return jsonify({'ok':True,'items':[],'page':1,'pages':1,'total':0,'booking':booking})
-            p['min-booking-date']=max(p['min-booking-date'],cutoff)
         p['booking-status']=booking
         if direction:p['credit-or-debit-indicator']=direction
         if booking=='pending':
@@ -519,9 +514,7 @@ def install(ns,client,write_allowed,csrf):
             data=client.authenticated('GET','/transactions?'+urllib.parse.urlencode(p))
         container=data.get('results') or {};items=container.get('transactions',[]) if isinstance(container,dict) else []
         result=[{k:x.get(k) for k in ['rId','amount','currency','creditDebitIndicator','name','iban','bookingDate','valueDate','purpose','bookingText','endToEndId','bankAccount','bankReference','paymentIdentificationId','customerReference','timestamp','transactionFile']} for x in items]
-        if booking=='booked':
-            result=[x for x in result if str(x.get('bookingDate') or '')[:10] >= cutoff]
-            assignments.observe(normalized(result))
+        if booking=='booked': assignments.observe(normalized(result))
         return jsonify(normalized({'ok':True,'items':result,'page':data.get('pageNumber',1),'pages':data.get('totalPages',1),'total':data.get('totalItems',len(result)),'booking':booking}))
 
     @app.get('/konfipay/api/statements')
