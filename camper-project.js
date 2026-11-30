@@ -68,6 +68,7 @@ function stampDecision(kind,value,previous,actor,now=new Date().toISOString()){
 function registerCamper(app,options={}){
  const express=require('express'),router=express.Router(),dir=options.dir||path.join(process.env.DATA_DIR||'/var/data','_kristine','camper'),store=createStore(dir),sessions=new Map(),attempts=new Map();
  const bankStore=createStore(path.join(dir,'man-tge'));
+ const invoiceThumbnail=require('./camper-invoice-thumbnails').invoiceThumbnails(dir);
  let tokenProvider=options.accessToken;
  let mailbox=require('./camper-mailbox').createCamperMailbox(options.accessToken,{fetch:options.fetch});
  const usersFile=path.join(dir,'users.json');let usersQueue=Promise.resolve();
@@ -222,7 +223,16 @@ function registerCamper(app,options={}){
  const disk=crypto.randomUUID()+'.preview.jpg';await fsp.mkdir(path.join(dir,'files'),{recursive:true});await fsp.writeFile(path.join(dir,'files',disk),bytes,{flag:'wx',mode:0o600});
  try{res.json(await store.update(s=>{const f=s.files.find(f=>f.id===req.params.id);if(!f)throw Error('Datei fehlt.');f.previewDisk=disk;f.version=(f.version||1)+1;}));}catch(e){await fsp.unlink(path.join(dir,'files',disk));throw e;}
  }));
- router.get('/api/files/:id/preview',wrap(async(req,res)=>{const f=(await store.read()).files.find(f=>f.id===req.params.id);if(!f?.previewDisk)return res.sendStatus(404);res.type('image/jpeg');res.sendFile(path.join(dir,'files',f.previewDisk));}));
+ router.get('/api/files/:id/preview',wrap(async(req,res)=>{
+   const file=(await store.read()).files.find(f=>f.id===req.params.id);
+   if(!file)return res.sendStatus(404);
+   if(file.previewDisk)return res.type('image/jpeg').sendFile(path.join(dir,'files',file.previewDisk));
+   if(file.category!=='rechnung'||file.storage==='onedrive'||!file.disk||
+      !['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type))return res.sendStatus(404);
+   let image;
+   try{image=await invoiceThumbnail(file);}catch{return res.sendStatus(422);}
+   res.set('Cache-Control','private, no-cache').type('image/jpeg').send(image);
+ }));
  router.get('/api/state',wrap(async(req,res)=>res.json(await store.read())));
  const kinds=['tasks','costs','hours','decisions','mails','ideas','purchases'];
  function validate(kind,b){const out={vehicle:['egon','elio','both'].includes(b.vehicle)?b.vehicle:'both',title:String(b.title||'').trim().slice(0,300),notes:String(b.notes||'').slice(0,10000),person:String(b.person||'').slice(0,80),date:String(b.date||'').slice(0,10)};if(!out.title)throw Error('Bitte eine Bezeichnung eingeben.');if(kind==='tasks'||kind==='decisions')out.status=['offen','in-arbeit','freigabe','erledigt'].includes(b.status)?b.status:'offen';if(kind==='costs'||kind==='hours'){const n=Number(b.amount);if(!Number.isFinite(n)||n<=0||n>10000000)throw Error('Bitte einen positiven Betrag bzw. Stundenwert eingeben.');out.amount=n;}if(kind==='costs'){out.status=['einzahlung','geplant','bestellt','bezahlt'].includes(b.status)?b.status:'geplant';out.fileId=String(b.fileId||'').slice(0,80);out.prepaymentId=String(b.prepaymentId||'').slice(0,80);if(out.prepaymentId&&!/^[a-zA-Z0-9_-]+$/.test(out.prepaymentId))throw Error('Ungültiger Vorkassebeleg.');if(out.fileId&&!/^[a-zA-Z0-9_-]+$/.test(out.fileId))throw Error('Ungültiger Rechnungsbeleg.');}

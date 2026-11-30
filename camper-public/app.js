@@ -19,9 +19,12 @@
   const files=rows('files').filter(f=>f.category==='rechnung').slice().reverse();
   const list=files.map(f=>{
    const p=purchases.get(f.purchaseId);
-   return '<div class="panel"><strong>'+esc(f.name)+'</strong> '+tags(f)+
-    (p?'<p class="muted">'+esc([p.supplier,p.title].filter(Boolean).join(' · '))+'</p>':'')+
-    '<div class="actions"><button data-view="'+esc(f.id)+'">Beleg öffnen</button></div></div>';
+   const endpoint=f.storage==='onedrive'&&!f.previewDisk?'cloud-thumbnail':'preview';
+   const src='/camper/api/files/'+encodeURIComponent(f.id)+'/'+endpoint+'?v='+encodeURIComponent(f.version||1);
+   return `<article class="panel invoice-card"><button type="button" class="invoice-open" data-view="${esc(f.id)}" aria-label="${esc(f.name)} öffnen">
+    <span class="invoice-preview"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""><span hidden>Beleg öffnen</span></span>
+    <strong>${esc(f.name)}</strong></button>${tags(f)}
+    ${p?'<p class="muted">'+esc([p.supplier,p.title].filter(Boolean).join(' · '))+'</p>':''}</article>`;
   }).join('');
   return '<section class="panel"><h2>Rechnungssammlung</h2><div class="actions"><button data-action="upload-invoice">+ Rechnung hochladen</button></div>'+
    (list?'<div class="file-grid">'+list+'</div>':'<p class="muted">Keine Rechnungsbelege für diese Fahrzeugauswahl.</p>')+'</section>';
@@ -80,7 +83,14 @@
  let uploadedState=await api('onedrive/uploads/'+pending.id+'/complete',{method:'POST',body:{itemId:pending.itemId}});state=uploadedState;await attachAutoPreview(file,state.files.find(f=>f.id===pending.id));cloudUploads.delete(file);return state;
  }catch(e){pending.failed=true;throw Error(e.message==='Failed to fetch'?'OneDrive-Verbindung unterbrochen. Bitte Speichern erneut wählen; der Upload kann fortgesetzt werden.':e.message);}
  }
- document.addEventListener('error',e=>{if(e.target.classList?.contains('cloud-preview-image'))e.target.hidden=true;},true);
+ document.addEventListener('error',e=>{
+  const image=e.target;
+  if(image.classList?.contains('cloud-preview-image'))image.hidden=true;
+  if(image.parentElement?.classList.contains('invoice-preview')){
+   image.hidden=true;
+   image.nextElementSibling.hidden=false;
+  }
+ },true);
  document.addEventListener('change',async e=>{if(e.target.id!=='preview-upload'||!e.target.files.length)return;const input=e.target,file=input.files[0];try{if(file.size>LOCAL_LIMIT)throw Error('Vorschaubild bitte kleiner als 10 MB wählen.');message('Vorschaubild wird gespeichert …');state=await api('files/'+input.dataset.fileId+'/preview',{method:'POST',raw:true,headers:{'Content-Type':'application/octet-stream'},body:file});render();message('Vorschaubild gespeichert.');}catch(err){message(err.message,true);}finally{input.value='';}});
 
 
