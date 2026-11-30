@@ -28,7 +28,9 @@ function invoiceTerms(input){
  return {totalMinor,...(payable==null?{}:{payableMinor:payable}),currency:'EUR',payee:field(input.payee,70),iban:normalizeIban(input.iban),bic,reference:field(input.reference,140)};
 }
 function paymentPayload(terms,due){
- if(!terms||terms.currency!=='EUR'||!terms.payee||!terms.iban||!terms.reference)throw Error('Für den Zahlungs-QR bitte Empfänger, IBAN und Zahlungsreferenz ergänzen.');
+ if(!terms||terms.currency!=='EUR')throw Error('Für den Zahlungs-QR wird eine EUR-Rechnung benötigt.');
+ const missing=[['payee','Empfänger'],['iban','IBAN'],['reference','Zahlungsreferenz oder Belegnummer']].filter(([key])=>!terms[key]).map(([,label])=>label);
+ if(missing.length)throw Error('Bitte ergänzen: '+missing.join(', ')+'.');
  if(nonEEA.has(terms.iban.slice(0,2))&&!terms.bic)throw Error('Für diese Empfängerbank bitte den BIC ergänzen.');
  if(!Number.isSafeInteger(due)||due<=0||due>terms.totalMinor)throw Error('Für diese Rechnung ist kein gültiger Restbetrag offen.');
  // A valid RF creditor reference is transmitted in the structured EPC field.

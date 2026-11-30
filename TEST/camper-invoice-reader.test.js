@@ -35,3 +35,21 @@ test('a linked advance is counted once on the final invoice, including a printed
  let f=camperFinance(state,bank);assert.equal(f.invoiceDue.get('a').due,0);assert.equal(f.invoiceDue.get('i').due,70000);assert.equal(f.totals.advance,30000);
  row.fileId='i';f=camperFinance(state,bank);assert.equal(f.totals.advance,0);assert.equal(f.totals.paid,30000);assert.equal(f.invoiceDue.get('i').due,70000);
 });
+
+test('advance order heading and abbreviated payee in bank footer override delivery address',async()=>{
+ const lines=['Lieferung erfolgt an:','Beispiel GmbH','AUFTRAG AU847215','Gesamtbetrag 350,43 EUR','Zahlbar per Vorausüberweisung','Bankverbindung IBAN: AT61 1904 3002 3457 3201','Web: www.example.at     Empf.: Maria Beispiel'];
+ const result=await readInvoice(await makePdf(lines),'application/pdf');
+ assert.equal(result.ready,true,JSON.stringify(result.issues));assert.equal(result.terms.reference,'AU847215');assert.equal(result.terms.payee,'Maria Beispiel');assert.equal(result.terms.totalMinor,35043);
+ const conflicts=checked(paymentText([...lines,'Empf.: Zweiter Name'].join('\n')),null);
+ assert.equal(conflicts.ready,false);assert.equal(conflicts.terms.payee,'');assert.match(conflicts.issues.join(' '),/Empfänger/);
+ const noOrder=checked(paymentText(lines.filter(line=>!line.startsWith('AUFTRAG')).join('\n')),null);
+ assert.equal(noOrder.ready,false);assert.match(noOrder.issues.join(' '),/Belegnummer/);assert.doesNotMatch(noOrder.issues.join(' '),/IBAN/);
+});
+test('renders each selected page of the original invoice at readable resolution',async()=>{
+ const {PDFDocument}=require('pdf-lib');const doc=await PDFDocument.create();
+ doc.addPage([400,580]).drawText('Erste Seite');doc.addPage([580,400]).drawText('Zweite Seite');
+ const data=Buffer.from(await doc.save()),{invoicePage}=require('../camper-invoice-page');
+ const first=await invoicePage(data,1),second=await invoicePage(data,2);
+ assert.equal(first.pages,2);assert.equal(second.page,2);assert.notEqual(first.image,second.image);
+ const img=await require('sharp')(Buffer.from(second.image.split(',')[1],'base64')).metadata();assert.ok(img.width>1000&&img.width>img.height);
+});
