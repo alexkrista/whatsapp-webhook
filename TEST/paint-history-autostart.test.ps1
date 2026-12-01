@@ -38,8 +38,38 @@ $login.UserId=[Security.Principal.WindowsIdentity]::GetCurrent().Name
 $login.Delay="PT20S"
 $login.Enabled=$true
 $action=$task.Actions.Create(0)
-$action.Path=Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
-$action.Arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\Test\worker.ps1" -Mode Once'
+# Exercise the exact launcher from the installer with an isolated dummy worker.
+$ast = [Management.Automation.Language.Parser]::ParseFile($scriptPath,[ref]$tokens,[ref]$errors)
+foreach ($name in @("Install-WindowlessLauncher","Set-WindowlessAction")) {
+    $functionAst = $ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
+    . ([ScriptBlock]::Create($functionAst.Extent.Text))
+}
+$root = Join-Path $env:TEMP ("KRISTINE Mischhistorie Test " + [guid]::NewGuid().ToString("N"))
+[void][IO.Directory]::CreateDirectory($root)
+$windowlessHost = Join-Path $env:WINDIR "System32\wscript.exe"
+$launcher = Join-Path $root "HistorySync-OhneFenster.vbs"
+$launcherArgs = '//B //NoLogo "' + $launcher + '"'
+try {
+    $workerContent = @'
+param($Mode)
+Add-Type -Name MixWindowTest -Namespace KRISTINE -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern System.IntPtr GetConsoleWindow();
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool IsWindowVisible(System.IntPtr window);
+"@
+if ($Mode -ne "Once") {exit 7}
+if ([KRISTINE.MixWindowTest]::IsWindowVisible([KRISTINE.MixWindowTest]::GetConsoleWindow())) {exit 9}
+exit 29
+'@
+    Set-Content -LiteralPath (Join-Path $root "innovatint-order-history-worker.ps1") -Value $workerContent -Encoding UTF8
+    Install-WindowlessLauncher
+    Install-WindowlessLauncher
+    Set-WindowlessAction $action
+    $action.WorkingDirectory = $root
+    $probe = Start-Process -FilePath $action.Path -ArgumentList $action.Arguments -WorkingDirectory $root -Wait -PassThru
+    if ($probe.ExitCode -ne 29) {throw "Worker was visible, received other arguments, or exit code was lost: $($probe.ExitCode)"}
+} finally {Remove-Item -LiteralPath $root -Recurse -Force}
 $taskXml=[string]$task.XmlText
 Write-Output ("Task XML (read-only test): " + $taskXml.Substring(0,[Math]::Min(3500,$taskXml.Length)))
 if ($taskXml -notmatch "PT12H15M" -or $taskXml -notmatch "PT1M" -or $taskXml -notmatch "LogonTrigger" -or $taskXml -notmatch "ScheduleByDay") {

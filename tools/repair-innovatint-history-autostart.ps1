@@ -1,4 +1,4 @@
-param([switch]$CheckOnly, [switch]$NoImmediateSync)
+param([switch]$CheckOnly, [switch]$NoImmediateSync, [switch]$NurFenster)
 
 # Repair for the ORIGINAL Innovatint history worker, NOT the Zebra label bridge.
 # Run in a NORMAL PowerShell window as the user who operates Innovatint
@@ -15,6 +15,82 @@ $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 Write-Host "KRISTINE | Mischhistorie - dauerhaften Autostart pruefen" -ForegroundColor Cyan
 Write-Host "Windows-Benutzer: $account"
 Write-Host "HistorySync-Ordner: $root"
+
+# wscript is a Windows GUI host. Starting PowerShell inside it with window style
+# 0 also prevents the initial console window from taking focus on every trigger.
+$powerShellHost = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
+$windowlessHost = Join-Path $env:WINDIR "System32\wscript.exe"
+$launcher = Join-Path $root "HistorySync-OhneFenster.vbs"
+$launcherArgs = '//B //NoLogo "' + $launcher + '"'
+$workerArgs = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $worker + '" -Mode Once'
+
+function Install-WindowlessLauncher {
+    if (-not (Test-Path -LiteralPath $windowlessHost -PathType Leaf)) { throw "Windows Script Host fehlt." }
+    $source = @'
+Option Explicit
+Dim shell, fs, folder, executable, arguments, quote, environment
+Set shell = CreateObject("WScript.Shell")
+Set fs = CreateObject("Scripting.FileSystemObject")
+folder = fs.GetParentFolderName(WScript.ScriptFullName)
+quote = Chr(34)
+executable = shell.ExpandEnvironmentStrings("%SystemRoot%") & "\System32\WindowsPowerShell\v1.0\powershell.exe"
+If WScript.Arguments.Count = 0 Then
+    Set environment = shell.Environment("Process")
+    environment("KRISTINE_HISTORY_WORKER") = fs.BuildPath(folder, "innovatint-order-history-worker.ps1")
+    arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " & quote & "%KRISTINE_HISTORY_WORKER%" & quote & " -Mode Once"
+ElseIf WScript.Arguments.Count = 1 Then
+    If WScript.Arguments(0) <> "Selbsttest" Then WScript.Quit 2
+    arguments = "-NoProfile -NonInteractive -Command " & quote & "exit 37" & quote
+Else
+    WScript.Quit 2
+End If
+WScript.Quit shell.Run(quote & executable & quote & " " & arguments, 0, True)
+'@
+    $temp = Join-Path $root ("HistorySync-" + [guid]::NewGuid().ToString("N") + ".vbs")
+    try {
+        [IO.File]::WriteAllText($temp, $source, [Text.Encoding]::Unicode)
+        $probe = Start-Process -FilePath $windowlessHost -ArgumentList ('//B //NoLogo "' + $temp + '" Selbsttest') -Wait -PassThru
+        if ($probe.ExitCode -ne 37) { throw "Der fensterlose Start ist auf diesem PC nicht verfuegbar. Der Zeitplan wurde nicht geaendert." }
+        if ([IO.File]::Exists($launcher)) {
+            if ([IO.File]::ReadAllText($launcher) -cne $source) { [IO.File]::Replace($temp, $launcher, ($temp + ".bak")) }
+        } else { [IO.File]::Move($temp, $launcher) }
+    } finally { foreach ($file in @($temp, ($temp + ".bak"))) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } } }
+}
+
+function Set-WindowlessAction($action) {
+    $action.Path = $windowlessHost
+    $action.Arguments = $launcherArgs
+}
+
+if ($NurFenster) {
+    if (-not (Test-Path -LiteralPath $worker -PathType Leaf)) { throw "Kein Mischhistorien-Worker unter diesem Benutzer. Bitte am Misch-PC als LG ausfuehren." }
+    $service = New-Object -ComObject "Schedule.Service"
+    $service.Connect()
+    $folder = $service.GetFolder("\")
+    try { $task = $folder.GetTask("\$taskName") } catch { throw "Die Minutenaufgabe '$taskName' wurde hier nicht gefunden." }
+    $definition = $task.Definition
+    $principal = $definition.Principal
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $owner = [string]$principal.UserId
+    if ($owner -ne $sid) { $owner = (New-Object Security.Principal.NTAccount($owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
+    if ($owner -ne $sid -or $principal.LogonType -ne 3 -or $principal.RunLevel -ne 0 -or $definition.Actions.Count -ne 1) {
+        throw "Die vorhandene Aufgabe entspricht nicht der persoenlichen KRISTINE-Mischhistorie."
+    }
+    $action = $definition.Actions.Item(1)
+    $usual = $action.Type -eq 0 -and $action.Path -eq $powerShellHost -and $action.Arguments -eq $workerArgs
+    $installed = $action.Type -eq 0 -and $action.Path -eq $windowlessHost -and $action.Arguments -eq $launcherArgs
+    if (-not ($usual -or $installed)) { throw "Die Aufgabe verwendet einen anderen Programmstart. Keine Aenderung." }
+    Install-WindowlessLauncher
+    if (-not $installed) {
+        Set-WindowlessAction $action
+        # TASK_UPDATE only. Keep the existing identity, schedule, settings and working directory.
+        $null = $folder.RegisterTaskDefinition($taskName, $definition, 4, $principal.UserId, $null, 3, $null)
+    }
+    $readback = $folder.GetTask("\$taskName").Definition.Actions.Item(1)
+    if ($readback.Path -ne $windowlessHost -or $readback.Arguments -ne $launcherArgs) { throw "Der gespeicherte Start konnte nicht bestaetigt werden." }
+    Write-Host "Fertig. Die Mischhistorie startet ab der naechsten Runde im Hintergrund." -ForegroundColor Green
+    return
+}
 
 foreach ($file in @($worker,$connection,$encryptedKey)) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -91,8 +167,8 @@ $logon.Delay = "PT20S"
 $logon.Enabled = $true
 
 $action = $definition.Actions.Create(0)  # TASK_ACTION_EXEC
-$action.Path = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
-$action.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $worker + '" -Mode Once'
+Install-WindowlessLauncher
+Set-WindowlessAction $action
 $action.WorkingDirectory = $root
 
 # Bestehenden Task dieses Namens aktualisieren, ohne Historie/Token/State zu aendern.
@@ -141,8 +217,8 @@ try {
 # Alle Lager-Abgaenge erfolgen erst nach manueller Zuordnung in KRISTINE.
 if (-not $NoImmediateSync) {
     Write-Host "HEUTIGE MISCHUNGEN NACHHOLEN:" -ForegroundColor Cyan
-    & $action.Path -NoProfile -ExecutionPolicy Bypass -File $worker -Mode Once
-    if ($LASTEXITCODE -ne 0) {
+    $sync = Start-Process -FilePath $windowlessHost -ArgumentList $launcherArgs -WorkingDirectory $root -Wait -PassThru
+    if ($sync.ExitCode -ne 0) {
         Write-Warning "Einmalige HistorySync-Runde fehlgeschlagen; Task bleibt installiert."
     }
 }
