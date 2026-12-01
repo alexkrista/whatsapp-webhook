@@ -86,8 +86,8 @@ if ($NurFenster) {
         # Pass the original SID explicitly and retain every trigger and setting.
         $xml = [xml](Export-ScheduledTask -TaskPath "\" -TaskName $taskName)
         $xml.Task.Principals.Principal.UserId = $sid
-        $xml.Task.Actions.Exec.Command = $windowlessHost
-        $xml.Task.Actions.Exec.Arguments = $launcherArgs
+        $xml.Task.Actions.Exec.SelectSingleNode('*[local-name()="Command"]').InnerText = [string]$windowlessHost
+        $xml.Task.Actions.Exec.SelectSingleNode('*[local-name()="Arguments"]').InnerText = [string]$launcherArgs
         $null = Register-ScheduledTask -TaskPath "\" -TaskName $taskName -Xml $xml.OuterXml -Force -ErrorAction Stop
     }
     $savedTask = $folder.GetTask("\$taskName")
