@@ -77,3 +77,37 @@ if ($taskXml -notmatch "PT12H15M" -or $taskXml -notmatch "PT1M" -or $taskXml -no
 }
 if ($taskXml -notmatch "InteractiveToken") {throw "Task must execute as currently logged-on user (DPAPI)"}
 Write-Output "HistorySync repair COM schedule verified: no task installed; no live data used"
+
+# A disposable task exercises the update itself, including the SID stored by Windows.
+$fixtureRoot = Join-Path $env:TEMP ("HistoryTaskOwner-" + [guid]::NewGuid().ToString("N"))
+$fixtureName = "KRISTINE-Test-" + [guid]::NewGuid().ToString("N")
+$previousLocalData = $env:LOCALAPPDATA
+$registeredFixture = $false
+try {
+    $env:LOCALAPPDATA = $fixtureRoot
+    $workDir = Join-Path $fixtureRoot "KRISTINE\HistorySync"
+    [void][IO.Directory]::CreateDirectory($workDir)
+    $workerPath = Join-Path $workDir "innovatint-order-history-worker.ps1"
+    [IO.File]::WriteAllText($workerPath, "exit 0")
+    $installer = Join-Path $fixtureRoot "repair.ps1"
+    $fixtureScript = $script.Replace('$taskName = "KRISTINE Innovatint History Sync"', ('$taskName = "' + $fixtureName + '"'))
+    if ($script -eq $fixtureScript) {throw "Test isolation failed"}
+    [IO.File]::WriteAllText($installer, $fixtureScript)
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-ScheduledTaskPrincipal -UserId $identity.User.Value -LogonType Interactive -RunLevel Limited
+    $oldAction = New-ScheduledTaskAction -Execute (Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe") -WorkingDirectory $workDir -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $workerPath + '" -Mode Once')
+    $trigger = New-ScheduledTaskTrigger -Once -At ((Get-Date).AddDays(7))
+    $null = Register-ScheduledTask -TaskName $fixtureName -Action $oldAction -Trigger $trigger -Principal $principal
+    $registeredFixture = $true
+    $before = [xml](Export-ScheduledTask -TaskName $fixtureName)
+    & $installer -NurFenster
+    $after = [xml](Export-ScheduledTask -TaskName $fixtureName)
+    if ($before.Task.Triggers.OuterXml -ne $after.Task.Triggers.OuterXml -or
+        $after.Task.Principals.Principal.UserId -ne $identity.User.Value -or
+        $after.Task.Principals.Principal.LogonType -ne "InteractiveToken" -or
+        $after.Task.Actions.Exec.Command -ne $windowlessHost) {throw "Owner, logon type, trigger or launcher mismatch after update"}
+} finally {
+    $env:LOCALAPPDATA = $previousLocalData
+    if ($registeredFixture) { Unregister-ScheduledTask -TaskName $fixtureName -Confirm:$false }
+    if (Test-Path -LiteralPath $fixtureRoot) {Remove-Item -LiteralPath $fixtureRoot -Recurse -Force}
+}
