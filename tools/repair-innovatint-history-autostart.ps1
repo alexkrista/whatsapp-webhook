@@ -82,12 +82,22 @@ if ($NurFenster) {
     if (-not ($usual -or $installed)) { throw "Die Aufgabe verwendet einen anderen Programmstart. Keine Aenderung." }
     Install-WindowlessLauncher
     if (-not $installed) {
-        Set-WindowlessAction $action
-        # TASK_UPDATE only. Keep the existing identity, schedule, settings and working directory.
-        $null = $folder.RegisterTaskDefinition($taskName, $definition, 4, $principal.UserId, $null, 3, $null)
+        # An unqualified display name can be resolved to a different local account.
+        # Pass the original SID explicitly and retain every trigger and setting.
+        $actionParams = @{Execute=$windowlessHost; Argument=$launcherArgs}
+        if ($action.WorkingDirectory) { $actionParams.WorkingDirectory = $action.WorkingDirectory }
+        $targetAction = New-ScheduledTaskAction @actionParams
+        $targetPrincipal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+        $null = Set-ScheduledTask -TaskPath "\" -TaskName $taskName -Action $targetAction -Principal $targetPrincipal -ErrorAction Stop
     }
-    $readback = $folder.GetTask("\$taskName").Definition.Actions.Item(1)
-    if ($readback.Path -ne $windowlessHost -or $readback.Arguments -ne $launcherArgs) { throw "Der gespeicherte Start konnte nicht bestaetigt werden." }
+    $savedTask = $folder.GetTask("\$taskName")
+    $readback = $savedTask.Definition.Actions.Item(1)
+    $savedXml = [xml]$savedTask.Xml
+    if ($readback.Path -ne $windowlessHost -or $readback.Arguments -ne $launcherArgs -or
+        [string]$savedXml.Task.Principals.Principal.UserId -ne $sid -or
+        $savedTask.Definition.Principal.LogonType -ne 3 -or $savedTask.Definition.Principal.RunLevel -ne 0) {
+        throw "Fensterloser Start mit dem urspruenglichen Windows-Konto konnte nicht bestaetigt werden."
+    }
     Write-Host "Fertig. Die Mischhistorie startet ab der naechsten Runde im Hintergrund." -ForegroundColor Green
     return
 }
