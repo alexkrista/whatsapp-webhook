@@ -84,11 +84,11 @@ if ($NurFenster) {
     if (-not $installed) {
         # An unqualified display name can be resolved to a different local account.
         # Pass the original SID explicitly and retain every trigger and setting.
-        $actionParams = @{Execute=$windowlessHost; Argument=$launcherArgs}
-        if ($action.WorkingDirectory) { $actionParams.WorkingDirectory = $action.WorkingDirectory }
-        $targetAction = New-ScheduledTaskAction @actionParams
-        $targetPrincipal = New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
-        $null = Set-ScheduledTask -TaskPath "\" -TaskName $taskName -Action $targetAction -Principal $targetPrincipal -ErrorAction Stop
+        $xml = [xml](Export-ScheduledTask -TaskPath "\" -TaskName $taskName)
+        $xml.Task.Principals.Principal.UserId = $sid
+        $xml.Task.Actions.Exec.SelectSingleNode('*[local-name()="Command"]').InnerText = [string]$windowlessHost
+        $xml.Task.Actions.Exec.SelectSingleNode('*[local-name()="Arguments"]').InnerText = [string]$launcherArgs
+        $null = Register-ScheduledTask -TaskPath "\" -TaskName $taskName -Xml $xml.OuterXml -Force -ErrorAction Stop
     }
     $savedTask = $folder.GetTask("\$taskName")
     $readback = $savedTask.Definition.Actions.Item(1)
