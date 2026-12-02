@@ -15,6 +15,8 @@ const OCTOBER = Object.freeze({
   "402": [3.23,3.17,0,2.87,.37,0],
   "20": [1.67,0,0,-.36,2.03,0],
 });
+// The approved October figures for these models are in scheduled workdays.
+const OCTOBER_LEAVE_DAY_MINUTES = {"18":150,"54":400,"402":240};
 const OCTOBER_ATTENDANCE=Object.freeze({"60":8642,"384":4469,"26":10452,"276":10511,"18":1350,"39":10556,"139":10819,"54":480,"14":7657,"402":2182,"20":10502});
 const personnelNumber = e => String(e.finkzeitPersonnelNumber||e.finkzeitPersonalNumber||e.personalnummerFinkzeit||e.personnelNumber||e.personalNumber||"");
 const priorMonth = month => {
@@ -25,27 +27,40 @@ const priorMonth = month => {
 function opening(employee,month,closures) {
   const seed=OCTOBER[personnelNumber(employee)];
   if(month==="2026-10"&&seed)return {source:"Obelisk",time:seed[3],vacation:null};
-  if(month==="2026-11"&&seed)return {source:"Obelisk Oktober 2026",time:seed[0],vacation:seed[1]};
+  if(month==="2026-11"&&seed)return {source:"Obelisk Oktober 2026",time:seed[0],vacation:seed[1],workdayMinutes:OCTOBER_LEAVE_DAY_MINUTES[personnelNumber(employee)]};
   const previous=closures.find(r=>String(r.employeeId)===String(employee.id||employee.employeeId)&&r.month===priorMonth(month));
   const balance=previous?.report?.balances;
   return balance&&Number.isFinite(balance.newTime)
-    ? {source:previous.month,time:balance.newTime,vacation:balance.newVacation??null}:null;
+    ? {source:previous.month,time:balance.newTime,vacation:balance.newVacation??null,vacationUnit:balance.vacationUnit,workdayMinutes:balance.vacationWorkdayMinutes}:null;
 }
-function calculate(employee,month,closures,totals,entitlement,surcharges,adjustments=[],zaEntries=[]) {
+function calculate(employee,month,closures,totals,entitlement,surcharges,adjustments=[],zaEntries=[],basis={unit:"workday"}) {
   const seed=OCTOBER[personnelNumber(employee)],start=opening(employee,month,closures);
   if(month==="2026-10"&&seed)return {source:"Obelisk Oktober 2026",approved:true,openingTime:seed[3],monthTime:seed[4],transferTime:seed[5],correctionTime:0,newTime:seed[0],openingVacation:personnelNumber(employee)==="276"?6.08:null,accrual:personnelNumber(employee)==="276"?25/12:null,newVacation:seed[1],z10:seed[2],z50:0,attendanceMinutes:OCTOBER_ATTENDANCE[personnelNumber(employee)]};
   const items=adjustments.filter(a=>a.month===month&&String(a.employeeId)===String(employee.id||employee.employeeId));
+  const inCurrentDays=(days,oldUnit,averageMinutes)=>{
+    if (days==null) return null;
+    const source=oldUnit||"workday";
+    if(source===basis.unit || days===0)return days;
+    const minutes=averageMinutes||basis.averageWorkdayMinutes;
+    if(!(minutes>0))return null;
+    return source==="workday" ? days*minutes/480 : days*480/minutes;
+  };
+  const openingVacation=inCurrentDays(start?.vacation,start?.vacationUnit,start?.workdayMinutes);
   const total=(kind,key)=>items.filter(a=>a.kind===kind).reduce((n,a)=>n+Number(a[key]||0),0);
   const toOld=zaEntries.filter(r=>r.type==="monthly_transfer"&&r.note==="Umbuchung Zeitkonto in ZA alt"&&String(r.employeeId)===String(employee.id||employee.employeeId)&&String(r.from||"").slice(0,7)===month).reduce((n,r)=>n+Number(r.minutes||0),0)/60;
   const correctionTime=total("correction","timeHours"),transferTime=total("transfer","timeHours")-toOld;
-  const correctionVacation=total("correction","vacationDays"),transferVacation=total("transfer","vacationDays");
+  const vacationTotal=kind=>items.filter(a=>a.kind===kind).reduce((sum,a)=>{
+    const amount=inCurrentDays(Number(a.vacationDays||0),a.vacationUnit,a.vacationWorkdayMinutes);
+    return sum==null || amount==null ? null : sum+amount;
+  },0);
+  const correctionVacation=vacationTotal("correction"),transferVacation=vacationTotal("transfer");
   const monthTime=Number(totals.balanceMinutes||0)/60;
   const premiumHours=surcharges ? surcharges.z10*0.10+surcharges.z50*0.50 : null;
   const accrual=entitlement?.monthlyDays??null;
   const buak=personnelNumber(employee)==="20"||personnelNumber(employee)==="39";
   return {source:start?.source||null,openingTime:start?.time??null,monthTime,premiumHours,transferTime,correctionTime,correctionVacation,transferVacation,
-    newTime:start?start.time+monthTime+correctionTime+transferTime+(premiumHours??0):null,openingVacation:start?.vacation??null,accrual:buak?null:accrual,
-    vacationUsed:Number(totals.vacation||0),newVacation:start?.vacation!=null&&!buak&&accrual!=null?start.vacation+accrual-Number(totals.vacation||0)+correctionVacation+transferVacation:null,
+    newTime:start?start.time+monthTime+correctionTime+transferTime+(premiumHours??0):null,openingVacation,vacationUnit:basis.unit,vacationWorkdayMinutes:basis.averageWorkdayMinutes??null,accrual:buak?null:accrual,
+    vacationUsed:Number(totals.vacation||0),newVacation:openingVacation!=null&&!buak&&accrual!=null&&correctionVacation!=null&&transferVacation!=null?openingVacation+accrual-Number(totals.vacation||0)+correctionVacation+transferVacation:null,
     z10:surcharges?.z10??null,z50:surcharges?.z50??null};
 }
 function bands(minutes){return [Math.max(0,Math.min(2700,minutes)-2400),Math.max(0,minutes-2700)]}

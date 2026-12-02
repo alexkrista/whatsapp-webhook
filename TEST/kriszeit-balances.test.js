@@ -46,3 +46,35 @@ test("weekly surcharge bases and added credit have distinct units",()=>{
     assert.equal(calculate(employee,"2026-11",[],{balanceMinutes:0},null,bases).premiumHours,credit);
   }
 });
+test("Teilzeiturlaub in 8-Stunden-Tagen, einschließlich des ersten Übertrags",()=>{
+  const {vacationBasis,vacationEntitlement,vacationDebit}=require("../vacation-entitlement");
+  const judith={id:"j",personnelNumber:"54",worktimeModelId:"office-judith",employmentStart:"2015-01-01",employmentPercent:50};
+  const models=[{id:"office-judith",blocks:{finkTarget:{rows:[
+    {days:[1,5],from:"08:00",to:"16:00"},{days:[2],from:"08:00",to:"12:00"}]}}}];
+  const basis=vacationBasis(judith,"2026-11-30",models);
+  const leave=vacationEntitlement(judith,"2026-11-30",basis);
+  assert.equal(leave.annualDays,12.5);
+  assert.equal(vacationEntitlement({...judith,employmentStart:"1990-01-01"},"2026-11-30",basis).annualDays,15);
+  assert.deepEqual([480,240,480,0].map(min=>vacationDebit(min,min,basis.unit)),[1,.5,1,0]);
+  assert.equal(vacationDebit(480,120,basis.unit),.25);
+  const november=calculate(judith,"2026-11",[],{vacation:2.5},leave,null,[],[],basis);
+  assert.equal(november.openingVacation,6.25);
+  const closure={employeeId:"j",month:"2026-11",report:{balances:november}};
+  assert.equal(calculate(judith,"2026-12",[closure],{},leave,null,[],[],basis).openingVacation,november.newVacation);
+  const oldAdjustment={employeeId:"j",month:"2026-11",kind:"correction",vacationDays:1.5};
+  const newAdjustment={...oldAdjustment,kind:"transfer",vacationUnit:basis.unit};
+  const adjusted=calculate(judith,"2026-11",[],{},leave,null,[oldAdjustment,newAdjustment],[],basis);
+  assert.equal(adjusted.correctionVacation,1.25);
+  assert.equal(adjusted.transferVacation,1.5);
+  const standard=vacationBasis({...judith,worktimeModelId:"office-bettina"},"2026-11-30",models);
+  assert.equal(vacationEntitlement(judith,"2026-11-30",standard).annualDays,25);
+  assert.equal(vacationDebit(192,192,standard.unit),1);
+  assert.equal(vacationDebit(192,96,standard.unit),.5);
+});
+test("nur das bestätigte Schulungsmuster vom 17.11. entspricht 7:48 Sollzeit",()=>{
+  const {isConfirmedTrainingTemplate}=require("../monthly-payroll-model");
+  const training=[["08:00","09:00"],["09:15","12:00"],["12:30","17:30"]]
+    .map(([from,to])=>({type:"up",reason:"Schulung extern",from,to}));
+  assert.equal(isConfirmedTrainingTemplate(training),true);
+  assert.equal(isConfirmedTrainingTemplate([...training.slice(0,2),{...training[2],reason:"Büro"}]),false);
+});

@@ -47,6 +47,7 @@ async function createKriszeitMonthlyPdf(payload = {}) {
     y -= 27;
     text(`${person.name || person.employeeId || "Mitarbeiter"} (${person.personnelNumber || "-"})`, left, y, 11, bold);
     text(monthLabel(payload.from), 264, y, 10.5, bold);
+    if(person.balances?.vacationUnit==="eightHourDay")text("Urlaub in 8-Stunden-Tagen",left,y-12,7);
     text(person.modelLabel || "Arbeitszeitmodell", 445, y, 9, bold);
     y -= 24;
 
@@ -100,7 +101,7 @@ async function createKriszeitMonthlyPdf(payload = {}) {
       if (day.targetMinutes || day.payrollMinutes) text(signedDecimal(Number(day.payrollMinutes||0)-Number(day.targetMinutes||0)), 341, y, 6.7);
 
       if (day.holiday) text(hm(day.targetMinutes), 408, y, 6.7);
-      if (day.vacation) text(String(day.vacation).replace(".", ","), 430, y, 6.7);
+      if (day.vacation) text(Number(day.vacation).toLocaleString("de-AT",{maximumFractionDigits:3}), 430, y, 6.7);
       if (day.doctor) text(String(day.doctor).replace(".", ","), 458, y, 6.7);
       if (day.sickMinutes) text(hm(day.sickMinutes),481,y,6.7);
       if (day.school) text(String(day.school).replace(".", ","), 509, y, 6.7);

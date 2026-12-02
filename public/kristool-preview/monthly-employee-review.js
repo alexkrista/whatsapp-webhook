@@ -54,7 +54,7 @@
     const byDate=new Map(person.days.map(d=>[d.date,d])),days=c.days.filter(d=>d.date>=c.from&&d.date<=c.to),weeks=new Map();
 
     const vacation=c.vacationEntitlement;
-    const vacationSummary=vacation?'<span>Urlaubsanspruch (5-Tage-Woche): '+vacation.annualDays+' Tage/Jahr · '+vacation.monthlyDays.toLocaleString('de-AT',{minimumFractionDigits:2,maximumFractionDigits:2})+' Tage/Monat</span>':'';
+    const vacationSummary=vacation?'<span>Urlaubsanspruch ('+(vacation.unit==='eightHourDay'?'8-Stunden-Tage':'Arbeitstage')+'): '+vacation.annualDays.toLocaleString('de-AT',{maximumFractionDigits:3})+' Tage/Jahr · '+vacation.monthlyDays.toLocaleString('de-AT',{minimumFractionDigits:2,maximumFractionDigits:2})+' Tage/Monat</span>':'';
     const summaryHtml='<div class="employee-review-summary"><strong>Stunden: '+hm(person.totals.actualMinutes)+' ('+decimal(person.totals.actualMinutes)+' Std.)</strong><span>Soll: '+hm(person.totals.targetMinutes)+'</span><span>Saldo: '+decimal(person.totals.balanceMinutes)+' Std.</span>'+vacationSummary+'</div>';
     let html='<div class="review-scroll"><table class="employee-review-table"><thead><tr><th>Tag</th><th>Arbeitszeiten Von–Bis · Dauer</th><th>Stunden</th><th>Soll</th><th>Saldo</th><th>Kontrolle</th></tr></thead><tbody>';
     const b=person.balances||{},fmt=n=>n==null?"?":Number(n).toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2});
