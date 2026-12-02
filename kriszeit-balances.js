@@ -40,10 +40,11 @@ function calculate(employee,month,closures,totals,entitlement,surcharges,adjustm
   const correctionTime=total("correction","timeHours"),transferTime=total("transfer","timeHours")-toOld;
   const correctionVacation=total("correction","vacationDays"),transferVacation=total("transfer","vacationDays");
   const monthTime=Number(totals.balanceMinutes||0)/60;
+  const premiumHours=surcharges ? surcharges.z10*0.10+surcharges.z50*0.50 : null;
   const accrual=entitlement?.monthlyDays??null;
   const buak=personnelNumber(employee)==="20"||personnelNumber(employee)==="39";
-  return {source:start?.source||null,openingTime:start?.time??null,monthTime,transferTime,correctionTime,correctionVacation,transferVacation,
-    newTime:start?start.time+monthTime+correctionTime+transferTime:null,openingVacation:start?.vacation??null,accrual:buak?null:accrual,
+  return {source:start?.source||null,openingTime:start?.time??null,monthTime,premiumHours,transferTime,correctionTime,correctionVacation,transferVacation,
+    newTime:start?start.time+monthTime+correctionTime+transferTime+(premiumHours??0):null,openingVacation:start?.vacation??null,accrual:buak?null:accrual,
     vacationUsed:Number(totals.vacation||0),newVacation:start?.vacation!=null&&!buak&&accrual!=null?start.vacation+accrual-Number(totals.vacation||0)+correctionVacation+transferVacation:null,
     z10:surcharges?.z10??null,z50:surcharges?.z50??null};
 }

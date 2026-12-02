@@ -11,9 +11,10 @@ const html='<div id="monthlyReportModal"></div><button id="openKriszeitPdf"></bu
  for(const [date,code,reason] of [["2026-10-23","930","Zeitausgleich"],["2026-10-26","904","Nationalfeiertag"],["2026-10-27","900","Urlaub"]]){
    Object.assign(days.get(date),{segments:[{type:"up",from:"07:00",to:"15:00",unproductiveCode:code,reason}],workingMinutes:0});
  }
+ Object.assign(days.get("2026-10-28"),{segments:[],trainingTargetMinutes:480});
  w.state={bootstrap:{employees:[employee],assignments:[],worktimeModels:[]}};w.CSS={escape:String};w.toast=()=>{};w.confirm=()=>true;w.prompt=()=>"Test Wiederöffnung";
  w.request=async(url,options={})=>{calls.push({url,options});if(url.startsWith("/kristine/api/month-closures"))return{closures:[]};if(url.startsWith("/kristine/api/monthly-days/")){const u=new URL(url,"https://x.test");return{days:[...days.values()].filter(d=>d.date>=u.searchParams.get("from")&&d.date<=u.searchParams.get("to"))}}
- if(url.startsWith("/kristine/api/segments/")){const date=url.split("/").at(-1),body=JSON.parse(options.body);saved.push(body);days.get(date).segments=body.segments;return{ok:true,segments:body.segments}}
+ if(url.startsWith("/kristine/api/monthly-payroll/")){const date=url.split("/").at(-1),body=JSON.parse(options.body);saved.push(body);days.get(date).segments=body.segments;return{ok:true,segments:body.segments}}
  throw Error("Unexpected "+url)};
  for(const file of ["monthly-report.js","monthly-employee-review.js"])vm.runInContext(fs.readFileSync(require.resolve("../public/kristool-preview/"+file),"utf8"),context);
  const blocks=w.KrisMonthly.compactBlocks([
@@ -41,12 +42,14 @@ const html='<div id="monthlyReportModal"></div><button id="openKriszeitPdf"></bu
    assert.equal(absenceRow(day).cells[4].textContent,"0,00");
  }
  const row=[...modal.querySelectorAll("tr")].find(r=>r.textContent.includes("05.10."));assert(row.classList.contains("over-limit"));
+ assert.match(absenceRow("28").cells[2].textContent,/^08:00/);
+ assert.equal(absenceRow("28").cells[4].textContent,"0,00");
  const exact=[...modal.querySelectorAll("tr")].find(r=>r.textContent.includes("06.10."));assert(!exact.classList.contains("over-limit"),"exactly ten hours is not over ten");
  modal.querySelector('[data-review-edit="2026-10-05"]').click();
  const editor=modal.querySelector("#review-editor-2026-10-05"),to=editor.querySelector('[data-field="to"]'),reason=editor.querySelector("textarea");
  to.value="12:00";to.dispatchEvent(new w.Event("input",{bubbles:true}));reason.value="Kontrolle laut Zeitnachweis";reason.dispatchEvent(new w.Event("input",{bubbles:true}));
  modal.querySelector("[data-review-save]").click();await settle();
- assert.equal(saved.length,1);assert.equal(saved[0].segments[0].from,"07:30");assert.equal(saved[0].segments[0].to,"12:00");assert.equal(saved[0].segments[0].reason,"Büro");assert.equal(saved[0].reason,"Kontrolle laut Zeitnachweis");assert.match(modal.textContent,/Alle Änderungen gespeichert/);
+ assert.equal(saved.length,1);assert.equal(saved[0].segments[0].from,"07:30");assert.equal(saved[0].segments[0].to,"12:00");assert.equal(saved[0].segments[0].reason,"Büro");assert.equal(saved[0].reason,"Kontrolle laut Zeitnachweis");assert.match(modal.textContent,/Gespeichert.*Monat bleibt offen/);
  // PDF with many paid UP rows must paginate instead of dropping the bottom of the timesheet.
  const report=await w.KrisMonthly.buildPerson(employee,"2026-10-01","2026-10-31",0);assert(report.days.find(d=>d.date==="2026-10-05").printBlocks.some(b=>b.from==="07:30"&&b.to==="12:00"&&b.label==="Büro"),"UP Von/Bis must appear in PDF");
  const longDays=report.days.map(d=>({...d,printBlocks:Array.from({length:8},(_,i)=>({from:"07:00",to:"08:00",durationMinutes:60}))}));

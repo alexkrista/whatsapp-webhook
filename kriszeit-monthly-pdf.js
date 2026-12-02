@@ -144,7 +144,13 @@ async function createKriszeitMonthlyPdf(payload = {}) {
     const holidays=days.reduce((n,d)=>n+(d.holiday?Number(d.targetMinutes||0):0),0);if(holidays)text(hm(holidays),408,y,7,bold);
     y -= 14;
     balanceRow("Korrekturen",balances.correctionTime,balances.correctionVacation);
-    balanceRow("Umbuchungen",balances.transferTime,balances.transferVacation);
+    if ("premiumHours" in balances) {
+      balanceRow("Überstundenzuschläge",balances.premiumHours,null);
+      if (balances.transferTime || balances.transferVacation)
+        balanceRow("Manuelle Überträge",balances.transferTime,balances.transferVacation);
+    } else {
+      balanceRow(balances.approved ? "Überstundenzuschläge" : "Umbuchungen",balances.transferTime,balances.transferVacation);
+    }
     text("Neuer Saldo", left, y, 7.2, bold);
     text(hm(totals.payrollMinutes), 277, y, 7.2, bold);
     text(hm(totals.targetMinutes), 313, y, 7.2, bold);
