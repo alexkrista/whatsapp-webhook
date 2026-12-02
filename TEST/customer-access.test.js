@@ -42,6 +42,28 @@ test("customer can use name and job number once, must change password, and can t
  const oldPassword=await f.request("/kundenportal/api/login",{method:"POST",body:JSON.stringify({loginName:"Testkunde",password:"24177"})});assert.equal(oldPassword.status,401);
  const again=await f.request("/kundenportal/api/login",{method:"POST",body:JSON.stringify({loginName:"testkunde",password:"SicheresPortal9"})});assert.equal(again.status,200);assert.equal((await again.json()).mustChangePassword,false);
  const newCookie=again.headers.get("set-cookie").split(";")[0];assert.equal((await f.request("/kundenportal/api/project",{headers:{Cookie:newCookie}})).status,200);
+ const headers={Cookie:newCookie},project=async()=>(await f.request("/kundenportal/api/project",{headers})).json();
+ const initial=await project();
+ const response=await f.request("/kundenportal/api/point",{method:"POST",
+   headers:{...headers,"x-csrf-token":initial.csrf},body:JSON.stringify({module:"projectPoints",text:"Eigener Wunsch",
+   photos:[{name:"Foto.png",data:"data:image/png;base64,Zm90bw=="}]})});
+ assert.equal(response.status,201);
+ const {point}=await response.json();
+ assert.equal((await project()).points.find(row=>row.id===point.id)?.state,"received");
+ const filename="24177/_customer-portal/"+point.id+".json";
+ const storedPoint=JSON.parse(fs.readFileSync(path.join(f.dir,filename),"utf8"));
+ assert.ok(storedPoint.contact);
+ delete storedPoint.contact;
+ f.write(filename,storedPoint);
+ assert.equal((await project()).points.find(row=>row.id===point.id)?.state,"received");
+ assert.equal((await f.request(point.photos[0].url,{headers})).status,200);
+
+ const outbox="_kristine/customer-portal-tasks/"+point.id+".json";
+ const task=JSON.parse(fs.readFileSync(path.join(f.dir,outbox),"utf8"));
+ f.write(outbox,{...task,contactPhone:"+430000099"});
+ assert.equal((await project()).points.length,0);
+ assert.equal((await f.request(point.photos[0].url,{headers})).status,404);
+
 });
 test("only the newest AB is listed, downloadable and exported; older PDFs stay internal",async t=>{
  const f=await fixture(t),name="Auftragsbestätigung AB-2609002.pdf";
