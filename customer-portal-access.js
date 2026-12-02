@@ -191,7 +191,7 @@ function registerCustomerAccess(app, options) {
       if(session.mustChangePassword)throw fail(428,"Bitte zuerst ein eigenes Passwort festlegen.");
       const current=await scope(session.jobId),account=read(accountPath(current.jobId),null);
       if(!account||account.revoked||session.contact!==fingerprint(current.portal))throw fail(401,"Dieser Zugang wurde geändert. Bitte erneut anmelden.");
-      return {...current,session,grant:{id:`password-${current.jobId}`,jobId:current.jobId,jobIds:current.jobIds,preview:false,purpose:"portal"},recipient:null};
+      return {...current,session,grant:{id:`password-${current.jobId}`,jobId:current.jobId,jobIds:current.jobIds,contact:session.contact,preview:false,purpose:"portal"},recipient:null};
     }
     const grant=read(grantPath(session.grantId),null);
     if(!grant||grant.revoked)throw fail(401,"Dieser Zugang wurde beendet. Bitte einen neuen Link anfordern.");
@@ -458,14 +458,30 @@ function registerCustomerAccess(app, options) {
   function validPointContacts(ctx) {
     return new Set([fingerprint(ctx.portal),...(ctx.portal.recipients||[]).map(recipientFingerprint)]);
   }
+  function canViewPoint(ctx,row,task,contacts) {
+    if(!row||row.visibility==="internal"||!ctx.portal.modules[row.module])return false;
+    if(contacts.has(row.contact))return true;
+
+    // Earlier password sessions did not persist a contact on customer points.
+    // Recover those points for the matching primary customer via the saved task.
+    if(row.contact!=null||row.source!=="customer"||ctx.recipient||!task||
+       task.jobId!==ctx.jobId||task.customerPointId!==row.id||task.customerPointSource!=="customer")return false;
+    const email=ctx.portal.customerEmail.toLowerCase(),phone=ctx.portal.customerPhone.replace(/\D/g,"");
+    const taskEmail=String(task.contactEmail||"").toLowerCase(),taskPhone=String(task.contactPhone||"").replace(/\D/g,"");
+    return Boolean((email&&email===taskEmail)||(phone&&phone===taskPhone));
+  }
   function pointRows(ctx) {
     const tasks=pointTaskMap(),contacts=validPointContacts(ctx);
-    return storedPointRows(ctx.jobId).filter(row=>row.visibility!=="internal"&&contacts.has(row.contact)&&ctx.portal.modules[row.module]).map(row=>customerPointView(row,tasks.get(row.taskId))).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+    return storedPointRows(ctx.jobId)
+      .filter(row=>canViewPoint(ctx,row,tasks.get(row.taskId),contacts))
+      .map(row=>customerPointView(row,tasks.get(row.taskId)))
+      .sort((a,b)=>(b.date||"").localeCompare(a.date||""));
   }
   function pointForCustomer(ctx,pointId) {
     if(!/^[a-f0-9-]{36}$/.test(String(pointId||"")))throw fail(404,"Punkt nicht gefunden.");
     const row=read(path.join(dataDir,ctx.jobId,"_customer-portal",pointId+".json"),null);
-    if(!row||row.visibility==="internal"||!validPointContacts(ctx).has(row.contact)||!ctx.portal.modules[row.module])throw fail(404,"Punkt nicht gefunden.");
+    const task=row?.contact==null&&row ? pointTaskMap().get(row.taskId) : null;
+    if(!canViewPoint(ctx,row,task,validPointContacts(ctx)))throw fail(404,"Punkt nicht gefunden.");
     return row;
   }
   async function notifyPoint({jobId,pointId,reason="update",onlyPublished=false}) {
@@ -586,8 +602,8 @@ function registerCustomerAccess(app, options) {
   }));
   app.get("/kundenportal/api/point-photo/:pointId/:photoId",guard(async(req,res)=>{
     const ctx=await context(req);if(!/^[a-f0-9-]{36}$/.test(req.params.pointId)||!/^[a-f0-9-]{36}$/.test(req.params.photoId))throw fail(404,"Foto nicht gefunden.");
-    const point=read(path.join(dataDir,ctx.jobId,"_customer-portal",req.params.pointId+".json"),null);
-    if(!point||(point.source!=="office"&&point.contact!==ctx.grant.contact)||!ctx.portal.modules[point.module])throw fail(404,"Foto nicht freigegeben.");
+    const point=pointForCustomer(ctx,req.params.pointId);
+    if(point.contact!=null&&point.source!=="office"&&point.contact!==ctx.grant.contact)throw fail(404,"Foto nicht freigegeben.");
     const photo=(point.photos||[]).find(row=>row.id===req.params.photoId&&row.internal!==true),file=photo&&secureFile(ctx.jobId,photo.file);
     if(!file)throw fail(404,"Foto nicht gefunden.");
     res.type(photo.type).sendFile(file,{headers:{"Cache-Control":"private, no-store"}});
