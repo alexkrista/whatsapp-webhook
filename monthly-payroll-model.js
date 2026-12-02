@@ -32,7 +32,20 @@ function schedule(models,e,date){
  return {model,targetMinutes,fixedSegments:fixed?.enabled===true?fixedRows.flatMap((r,i)=>split(r,"fixed_"+date+"_"+i)):null,
   ...contractOvertime(e)};
 }
-function workMinutes(segments){return segments.filter(s=>["work","up"].includes(s.type)&&!["900","901","902","903","904","911","930","945","946"].includes(String(s.unproductiveCode||""))&&!/urlaub|krank|feiertag|zeitausgleich/i.test(s.reason||"")).reduce((n,s)=>n+Math.max(0,(minute(s.to)??0)-(minute(s.from)??0)),0)}
+function isTimeOffInLieu(segment) {
+ return segment.type === "up" && (String(segment.unproductiveCode) === "930" ||
+  /^(za|zeitausgleich)$/i.test(segment.absenceType || "") || /zeitausgleich/i.test(segment.reason || ""));
+}
+function isPaidSegment(segment) {
+ return segment.type === "work" || (segment.type === "up" && !isTimeOffInLieu(segment));
+}
+function isConfirmedTrainingTemplate(segments) {
+ const paid=segments.filter(isPaidSegment);
+ return paid.length>0 && paid[0].from==="08:00" && paid[paid.length-1].to==="17:30" &&
+  paid.every(s=>/schulung|fortbildung/i.test([s.reason,s.jobName,s.absenceType].join(" "))) &&
+  paid.reduce((sum,s)=>sum+minute(s.to)-minute(s.from),0)===525;
+}
+function workMinutes(segments){return segments.filter(s=>isPaidSegment(s)&&!["900","901","902","903","904","911","930","945","946"].includes(String(s.unproductiveCode||""))&&!/urlaub|krank|feiertag|zeitausgleich/i.test(s.reason||"")).reduce((n,s)=>n+Math.max(0,(minute(s.to)??0)-(minute(s.from)??0)),0)}
 function withMorningPause(segments){
  const start=9*60,end=start+15;
  const doctorOverlapsPause=segments.some(segment=>{
@@ -57,4 +70,4 @@ function withMorningPause(segments){
   return result;
  });
 }
-module.exports={withMorningPause,minute,hm,modelFor,schedule,split,net,workMinutes};
+module.exports={isConfirmedTrainingTemplate,isPaidSegment,isTimeOffInLieu,withMorningPause,minute,hm,modelFor,schedule,split,net,workMinutes};

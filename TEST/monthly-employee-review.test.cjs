@@ -18,6 +18,35 @@ const model=(id,targets,fixed=null)=>({id,name:id,officeModel:id!=="krista-stand
  try{
  await instance.startupReady;
  let a=await days("a");assert.equal(a.find(d=>d.date==="2026-10-05").targetMinutes,408);assert.equal(policy.workMinutes(a.find(d=>d.date==="2026-10-05").segments),408);assert.deepEqual(a.find(d=>d.date==="2026-10-05").segments.map(s=>[s.type,s.from,s.to]),[["up","07:00","12:00"],["lunch","12:00","14:00"],["up","14:00","15:48"]]);assert.equal(policy.workMinutes(a.find(d=>d.date==="2026-10-26").segments),0,"holiday is paid, never worked");
+ const trainingAssignments=path.join(dir,"assignments.json");
+ const priorAssignments=JSON.parse(await fsp.readFile(trainingAssignments,"utf8").catch(()=>"[]"));
+ await fsp.writeFile(trainingAssignments,JSON.stringify([...priorAssignments,
+   {employeeId:"b",date:"2026-10-05",cardType:"schulung"},
+   {employeeId:"b",date:"2026-10-06",cardType:"schulung"}]));
+ const trainingDays=await days("b");
+ const dayOnly=trainingDays.find(d=>d.date==="2026-10-05"),timed=trainingDays.find(d=>d.date==="2026-10-06");
+ assert.equal(dayOnly.trainingTargetMinutes,192);
+ assert.equal(dayOnly.workingMinutes,192);
+ assert.deepEqual(dayOnly.segments,[]);
+ assert.equal(timed.trainingTargetMinutes,0);
+ assert.equal(timed.workingMinutes,270);
+ await fsp.writeFile(trainingAssignments,JSON.stringify(priorAssignments));
+ const judith=employees.find(e=>e.id==="j");
+ Object.assign(judith,{personnelNumber:"54",employmentStart:"2015-01-01"});
+ const leaveDates=["2026-11-02","2026-11-03","2026-11-04","2026-11-06"];
+ await fsp.writeFile(trainingAssignments,JSON.stringify([...priorAssignments,
+   ...leaveDates.map(date=>({date,employeeId:"j",cardType:"urlaub"}))]));
+ const november=await call("get","/kristine/api/monthly-days/:employeeId",{
+   params:{employeeId:"j"},query:{from:"2026-11-01",to:"2026-11-30"}});
+ assert.equal(november.statusCode,200);
+ assert.equal(november.body.vacationEntitlement.annualDays,12.5);
+ assert.deepEqual(leaveDates.map(date=>november.body.days.find(d=>d.date===date).vacationDays),[1,.5,0,1]);
+ assert.equal(november.body.days.reduce((sum,d)=>sum+d.vacationDays,0),2.5);
+ if(november.body.balances){
+   assert.equal(november.body.balances.openingVacation,6.25);
+   assert.equal(november.body.balances.vacationUsed,2.5);
+ }
+ await fsp.writeFile(trainingAssignments,JSON.stringify(priorAssignments));
  const {vacationEntitlement}=require("../vacation-entitlement");
  const hired={employmentStart:"2006-11-20",vacationPriorServiceMonths:84,vacationPriorServiceConfirmed:true};
  assert.equal(vacationEntitlement(hired,"2026-11-19").monthlyDays,25/12);

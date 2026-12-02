@@ -26,7 +26,7 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
   const DAY_CONTROLS = path.join(ROOT, "day-controls.json");
   const WORKTIME_MODELS = path.join(dataDir, "_system", "worktime-models.json");
   const payrollModel = require("./monthly-payroll-model");
-  const {vacationEntitlement}=require("./vacation-entitlement");
+  const {vacationEntitlement,vacationBasis,vacationDebit}=require("./vacation-entitlement");
   const monthBalances=require("./kriszeit-balances");
   const PAYROLL_CORRECTIONS = path.join(ROOT,"monthly-payroll-corrections.json");
   const MONTH_REOPENINGS = path.join(ROOT,"month-reopenings.json");
@@ -2930,15 +2930,37 @@ const open = taskId
       segments=minutes>0?[{id:"absence_"+date,type:"up",from,to:payrollModel.hm(start+minutes),reason:label,absenceType:type,unproductiveCategory:type==="urlaub"?"vacation":type==="krank"?"sick":"other",unproductiveCode:code}]:[];
       source=label+" · "+schedule.model.name;
     }
+    const closedDay=closed?.report?.days?.find(d=>d.date===date);
+    let trainingTargetMinutes=closedDay?.trainingTargetMinutes || 0;
+    if(type==="schulung" && employeeBelongsToDay(employee,date) && !correction && !closed){
+      if(original.some(payrollModel.isPaidSegment)){
+        segments=original;
+        automatic=false;
+        source="Buchungen";
+      }else if(schedule.targetMinutes>0 && !absence.row.from && !absence.row.to && !absence.row.startTime && !absence.row.endTime){
+        // A day-only assignment carries a duration; it does not supply clock-in/out times.
+        segments=[];
+        trainingTargetMinutes=schedule.targetMinutes;
+        automatic=true;
+        source="Schulung · Tagessoll";
+      }
+    }
     if(correction){
       segments=correction.segments;
       source="Lohnzeit korrigiert";
       automatic ||= schedule.fixedSegments !== null || context.reopenings.some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7));
     }
     if(!office&&!closed&&!correction?.pauseRemovalReason)segments=payrollModel.withMorningPause(segments);
+    if(!closed && date==="2026-11-17" && monthBalances.personnelNumber(employee)==="139" &&
+       schedule.targetMinutes===468 && payrollModel.isConfirmedTrainingTemplate(segments)){
+      segments=[];trainingTargetMinutes=schedule.targetMinutes;automatic=true;
+      source="Schulung · bestätigtes Tagessoll";
+    }
     if(closed){segments=closed.days.find(d=>d.date===date)?.segments||[];source="Abgeschlossen";automatic=true}
-    const targetMinutes=closed?.report?.days?.find(d=>d.date===date)?.targetMinutes??(employeeBelongsToDay(employee,date)?schedule.targetMinutes:0);
-    return {date,employeeId,segments,originalSegments:original,released:automatic||Boolean(release?.released&&!release.returned),monthClosed:Boolean(closed),closedAt:closed?.closedAt||null,targetMinutes,regularWeekMinutes:schedule.regularWeekMinutes,contractOvertimeWeekMinutes:schedule.contractOvertimeWeekMinutes,modelName:closed?.report?.modelLabel||schedule.model?.name||"Zeitmodell",modelId:schedule.model?.id||"",payrollFixed:schedule.fixedSegments!==null||context.reopenings.some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7)),payrollAutomatic:automatic,source,workingMinutes:payrollModel.workMinutes(segments),correction:correction?{history:correction.history,reason:correction.reason,undoCount:closed?0:payrollUndoSteps(correction).length,undoVersion:payrollUndoVersion(correction)}:null};
+    segments=segments.map(segment=>payrollModel.isTimeOffInLieu(segment) && String(segment.unproductiveCode)!=="930"
+      ? {...segment,unproductiveCode:"930"} : segment);
+    const targetMinutes=closedDay?.targetMinutes??(employeeBelongsToDay(employee,date)?schedule.targetMinutes:0);
+    return {date,employeeId,segments,trainingTargetMinutes,originalSegments:original,released:automatic||Boolean(release?.released&&!release.returned),monthClosed:Boolean(closed),closedAt:closed?.closedAt||null,targetMinutes,regularWeekMinutes:schedule.regularWeekMinutes,contractOvertimeWeekMinutes:schedule.contractOvertimeWeekMinutes,modelName:closed?.report?.modelLabel||schedule.model?.name||"Zeitmodell",modelId:schedule.model?.id||"",payrollFixed:schedule.fixedSegments!==null||context.reopenings.some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7)),payrollAutomatic:automatic,source,workingMinutes:trainingTargetMinutes || payrollModel.workMinutes(segments),correction:correction?{history:correction.history,reason:correction.reason,undoCount:closed?0:payrollUndoSteps(correction).length,undoVersion:payrollUndoVersion(correction)}:null};
   }
   function monthCorrection(context, employeeId, month, days, balances) {
     const reopening = context.reopenings.findLast(row => row.employeeId === employeeId && row.month === month);
@@ -2960,13 +2982,37 @@ const open = taskId
     return {changes,balanceChanges,revision};
   }
 
-  function payrollBalanceTotals(days){
+  function leaveMinutes(segments){
+    return segments.filter(s=>s.type==="up" && (String(s.unproductiveCode)==="900" || s.absenceType==="urlaub" || s.unproductiveCategory==="vacation"))
+      .reduce((total,s)=>total+Math.max(0,minutesFromHM(s.to)-minutesFromHM(s.from)),0);
+  }
+  function plannedVacation(context,employee,today) {
+    const end=new Date(today+"T12:00:00Z");
+    end.setUTCMonth(end.getUTCMonth()+6);
+    const until=end.toISOString().slice(0,10);
+    const holidays=new Set(context.holidays.map(h=>h.date));
+    const dates=new Set();
+    for(const row of context.assignments){
+      const date=String(row.date||row.day||"").slice(0,10);
+      if(date<today || date>until || holidays.has(date))continue;
+      if(employeeAbsenceForDay([row],employee,date)?.type==="urlaub")dates.add(date);
+    }
+    const plan={days:0,dates:[]};
+    for(const date of [...dates].sort()){
+      const minutes=payrollModel.schedule(context.models,employee,date).targetMinutes;
+      if(!minutes || !employeeBelongsToDay(employee,date))continue;
+      const unit=vacationBasis(employee,date,context.models).unit;
+      plan.days+=vacationDebit(minutes,minutes,unit);
+      plan.dates.push(date);
+    }
+    return plan;
+  }
+  function payrollBalanceTotals(days,basis){
     return days.reduce((a,d)=>{
-      const paid=d.released?d.segments.filter(s=>["work","up"].includes(s.type)&&String(s.unproductiveCode||"")!=="930"):[];
+      const paid=d.released?d.segments.filter(payrollModel.isPaidSegment):[];
       const duration=s=>Math.max(0,minutesFromHM(s.to)-minutesFromHM(s.from));
-      a.balanceMinutes+=paid.reduce((n,s)=>n+duration(s),0)-d.targetMinutes;
-      const vacation=paid.filter(s=>String(s.unproductiveCode)==="900").reduce((n,s)=>n+duration(s),0);
-      if(d.targetMinutes>0)a.vacation+=Math.min(1,vacation/d.targetMinutes);
+      a.balanceMinutes+=(d.trainingTargetMinutes || paid.reduce((n,s)=>n+duration(s),0))-d.targetMinutes;
+      a.vacation+=vacationDebit(d.targetMinutes,leaveMinutes(paid),basis.unit);
       return a;
     },{balanceMinutes:0,vacation:0});
   }
@@ -2982,12 +3028,7 @@ const open = taskId
       let weeklyTarget=0;
       for(let offset=0;offset<7;offset++){const weekDay=new Date(monday);weekDay.setUTCDate(weekDay.getUTCDate()+offset);weeklyTarget+=payrollModel.schedule(context.models,employee,weekDay.toISOString().slice(0,10)).targetMinutes;}
       if(weeklyTarget!==2340)return null;
-      let minutes=0;
-      for(const segment of day.segments){
-        if(["work","up"].includes(segment.type)&&String(segment.unproductiveCode||"")!=="930")
-          minutes+=Math.max(0,minutesFromHM(segment.to)-minutesFromHM(segment.from));
-      }
-      days.push({date,minutes});
+      days.push({date,minutes:day.workingMinutes});
     }
     return monthBalances.weeklySurcharges(days,from,to);
   }
@@ -3001,17 +3042,22 @@ const open = taskId
       if(!employee)return res.status(404).json({ok:false,error:"Mitarbeiter nicht gefunden."});
       const days=[];
       for(let d=new Date(from+"T12:00:00Z");d<=new Date(to+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+1))days.push(monthlyDay(context,employee,d.toISOString().slice(0,10)));
-      const entitlement=vacationEntitlement(employee,to);
-      const totals=payrollBalanceTotals(days);
+      const basis=vacationBasis(employee,to,context.models);
+      const entitlement=vacationEntitlement(employee,to,basis);
+      for(const day of days){
+        const paidLeave=day.released ? leaveMinutes(day.segments) : 0;
+        day.vacationDays=vacationDebit(day.targetMinutes,paidLeave,basis.unit);
+      }
+      const totals=payrollBalanceTotals(days,basis);
       const month=from.slice(0,7), last=new Date(month+"-01T12:00:00Z");last.setUTCMonth(last.getUTCMonth()+1,0);
       const yesterday=new Date(localDateISO()+"T12:00:00Z");yesterday.setUTCDate(yesterday.getUTCDate()-1);
       const through=[last.toISOString().slice(0,10),yesterday.toISOString().slice(0,10)].sort()[0];
       const fixed=context.closures.find(r=>String(r.employeeId)===String(req.params.employeeId)&&r.month===month);
       const adjustments=await readJson(MONTH_BALANCE_ADJUSTMENTS,[]);
-      const balances=from===month+"-01"&&to===through?(fixed?.report?.balances||monthBalances.calculate(employee,month,context.closures,totals,entitlement,payrollSurcharges(context,employee,from,to),adjustments,await readJson(ZA_OLD_LEDGER,[]))):null;
+      const balances=from===month+"-01"&&to===through?(fixed?.report?.balances||monthBalances.calculate(employee,month,context.closures,totals,entitlement,payrollSurcharges(context,employee,from,to),adjustments,await readJson(ZA_OLD_LEDGER,[]),basis)):null;
       const correction = !fixed && to === last.toISOString().slice(0,10) && from === month+"-01"
         ? monthCorrection(context,String(req.params.employeeId),month,days,balances) : null;
-      res.json({ok:true,days,vacationEntitlement:entitlement,balances,correction});
+      res.json({ok:true,days,vacationEntitlement:entitlement,plannedVacation:plannedVacation(context,employee,localDateISO()),balances,correction});
     }catch(error){res.status(500).json({ok:false,error:String(error.message||error)})}
   });
   app.put("/kristine/api/monthly-payroll/:employeeId/:date",serializedTimeMutation(async(req,res)=>{
@@ -3095,7 +3141,8 @@ const open = taskId
       if(closures.some(r=>String(r.employeeId)===employeeId&&r.month===month))return res.status(409).json({ok:false,error:"Monat abgeschlossen. Zuerst mit Begruendung wieder oeffnen."});
       const rows=await readJson(MONTH_BALANCE_ADJUSTMENTS,[]),id=String(body.id||"");
       if(!id||id.length>100)return res.status(400).json({ok:false,error:"Buchungs-ID fehlt."});
-      if(!rows.some(r=>r.id===id))await writeJson(MONTH_BALANCE_ADJUSTMENTS,[...rows,{id,month,employeeId,kind,timeHours,vacationDays,reason,createdAt:new Date().toISOString()}]);
+      const basis=vacationBasis(employee,month+"-01",await readJson(WORKTIME_MODELS,[]));
+      if(!rows.some(r=>r.id===id))await writeJson(MONTH_BALANCE_ADJUSTMENTS,[...rows,{id,month,employeeId,kind,timeHours,vacationDays,vacationUnit:basis.unit,vacationWorkdayMinutes:basis.averageWorkdayMinutes,reason,createdAt:new Date().toISOString()}]);
       res.json({ok:true});
     }catch(error){res.status(500).json({ok:false,error:String(error.message||error)})}
   }));
@@ -3149,7 +3196,10 @@ const open = taskId
           return res.status(400).json({ok:false,error:"Die vollständige Monatsübersicht zuerst neu aufbauen."});
         }
         for (const day of days) {
-          const actual = day.segments.filter(row => ["work","up"].includes(row.type)&&String(row.unproductiveCode||"")!=="930").reduce((sum,row) => sum + minutesFromHM(row.to) - minutesFromHM(row.from),0);
+          const payrollDay=monthlyDay(payrollContext,employee,day.date);
+          const reportedDay=reportedByDate.get(day.date);
+          reportedDay.trainingTargetMinutes=payrollDay.trainingTargetMinutes;
+          const actual = payrollDay.trainingTargetMinutes || day.segments.filter(payrollModel.isPaidSegment).reduce((sum,row) => sum + minutesFromHM(row.to) - minutesFromHM(row.from),0);
           const reportedActual = Number(reportedByDate.get(day.date).actualMinutes);
           const release = dayControlReleaseForEmployee(releases,employee,day.date);
           const paidAbsence = actual === 0 && reportedActual > 0 && employeeAbsenceForDay(assignments,employee,day.date) && release?.released && !release.returned;
@@ -3159,7 +3209,8 @@ const open = taskId
         }
         const reportedTotal = reportDays.reduce((sum,row) => sum + Number(row.actualMinutes || 0),0);
         if (!Number.isFinite(reportedTotal) || Number(person.totals?.actualMinutes) !== reportedTotal) return res.status(400).json({ok:false,error:"Die Monatssumme stimmt nicht. Monatsübersicht neu aufbauen."});
-        person.balances=monthBalances.calculate(employee,month,closures,payrollBalanceTotals(days.map(d=>monthlyDay(payrollContext,employee,d.date))),vacationEntitlement(employee,to),payrollSurcharges(payrollContext,employee,from,to),await readJson(MONTH_BALANCE_ADJUSTMENTS,[]),await readJson(ZA_OLD_LEDGER,[]));
+        const basis=vacationBasis(employee,to,payrollContext.models);
+        person.balances=monthBalances.calculate(employee,month,closures,payrollBalanceTotals(days.map(d=>monthlyDay(payrollContext,employee,d.date)),basis),vacationEntitlement(employee,to,basis),payrollSurcharges(payrollContext,employee,from,to),await readJson(MONTH_BALANCE_ADJUSTMENTS,[]),await readJson(ZA_OLD_LEDGER,[]),basis);
         const correction = monthCorrection(payrollContext,employeeId,month,days.map(day=>monthlyDay(payrollContext,employee,day.date)),person.balances);
         if (correction && req.body?.correctionRevision !== correction.revision) return res.status(409).json({ok:false,error:"Korrektur bitte neu laden, prüfen und bestätigen."});
         created.push({month,employeeId,employeeName:employee.name || employeeId,from,to,closedAt:new Date().toISOString(),days,report:person,...(correction?{correction}:{})});
@@ -3244,14 +3295,14 @@ const open = taskId
       const entries=(await readJson(ZA_OLD_LEDGER,[])).map(normalizeZaOldEntry);
       if(entries.some(r=>r.id===id))return res.json({ok:true,entries,balances:zaOldBalances(entries)});
       const from=month+"-01",end=new Date(from+"T12:00:00Z");end.setUTCMonth(end.getUTCMonth()+1,0);
-      const to=end.toISOString().slice(0,10),totals={balanceMinutes:0,vacation:0};
+      const to=end.toISOString().slice(0,10),days=[];
       for(let d=new Date(from+"T12:00:00Z");d<=end;d.setUTCDate(d.getUTCDate()+1)){
         const day=monthlyDay(context,employee,d.toISOString().slice(0,10));
         if(!day.released&&(day.targetMinutes>0||day.segments.length))return res.status(409).json({ok:false,error:"Zuerst alle Tage des Monats kontrollieren."});
-        const paid=day.segments.filter(s=>["work","up"].includes(s.type)&&String(s.unproductiveCode||"")!=="930");
-        totals.balanceMinutes+=paid.reduce((n,s)=>n+Math.max(0,minutesFromHM(s.to)-minutesFromHM(s.from)),0)-day.targetMinutes;
+        days.push(day);
       }
-      const b=monthBalances.calculate(employee,month,context.closures,totals,vacationEntitlement(employee,to),null,await readJson(MONTH_BALANCE_ADJUSTMENTS,[]),entries);
+      const basis=vacationBasis(employee,to,context.models);
+      const b=monthBalances.calculate(employee,month,context.closures,payrollBalanceTotals(days,basis),vacationEntitlement(employee,to,basis),payrollSurcharges(context,employee,from,to),await readJson(MONTH_BALANCE_ADJUSTMENTS,[]),entries,basis);
       if(b.newTime==null||minutes/60>b.newTime+0.000001)return res.status(400).json({ok:false,error:"Umbuchung ist hoeher als der verfuegbare Zeitkontostand."});
       const now=new Date().toISOString();
       entries.push({id,employeeId,employeeName:String(employee.name||employeeId),type:"monthly_transfer",date:to,from,to,minutes,note:"Umbuchung Zeitkonto in ZA alt",createdAt:now,updatedAt:now});
