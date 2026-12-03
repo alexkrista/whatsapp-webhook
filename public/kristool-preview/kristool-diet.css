@@ -55,3 +55,9 @@
   .diet-head{align-items:flex-start;flex-direction:column}
   .diet-head>small{text-align:left}
 }
+
+.diet-rules{margin:1rem 0}
+.diet-rules fieldset{margin:.5rem 0;padding:.6rem;border:1px solid #d5dfd8;border-radius:.5rem}
+.diet-rule-row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:end;margin:.35rem 0}
+.diet-rule-row label{display:grid;font-size:.8rem}
+.diet-rule-row input{width:6rem}

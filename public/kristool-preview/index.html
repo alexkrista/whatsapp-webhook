@@ -6,7 +6,7 @@
   <title>KRISTOOL – Tagesprüfung</title>
   <link rel="stylesheet" href="/public/ui/krista-ui.css">
   <link rel="stylesheet" href="kristool.css?v=0023.54-za-model">
-  <link rel="stylesheet" href="kristool-diet.css">
+  <link rel="stylesheet" href="kristool-diet.css?v=2">
 </head>
 <body>
   <div id="kristaTopbar" data-krista-active="kristool" data-krista-build="0023.54"></div>
@@ -257,7 +257,7 @@
   </div>
   <div id="toast" class="toast"></div>
   <script src="/public/ui/topbar.js"></script>
-  <script src="kristool.js?v=0023.57-diet"></script>
+  <script src="kristool.js?v=0023.58-diet-rules"></script>
 
   <div class="logic-modal day-control-modal" id="dayControlModal" hidden>
     <div class="logic-dialog day-control-dialog" role="dialog" aria-modal="true" aria-labelledby="dayControlTitle">
@@ -311,7 +311,7 @@
   </div>
 
   <script src="monthly-report.js?v=16"></script>
-  <script src="monthly-employee-review.js?v=16"></script>
+  <script src="monthly-employee-review.js?v=17"></script>
 
   <div class="logic-modal" id="employeeLogicModal" hidden>
     <div class="logic-dialog" role="dialog" aria-modal="true" aria-labelledby="employeeLogicTitle">
@@ -351,6 +351,13 @@
           <button class="btn secondary" type="button" data-diet-preset="month">Kalendermonat</button>
         </div>
       </div>
+      <section class="diet-rules">
+        <h3>Diätenregeln nach Gruppe</h3>
+        <p>Die Regeln werden von oben nach unten geprüft. Die erste passende Regel zählt.</p>
+        <div id="dietRules"></div>
+        <button class="btn secondary" id="saveDietRules" type="button" disabled>Regeln speichern</button>
+        <span id="dietRulesStatus" role="status"></span>
+      </section>
       <div class="logic-actions">
         <span id="dietReportStatus">Standard: nur Zusammenfassung.</span>
         <button class="btn primary" id="createDietReport" type="button">PDF öffnen</button>

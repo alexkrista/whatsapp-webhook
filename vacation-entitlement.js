@@ -8,6 +8,9 @@ function months(value) {
 const {schedule} = require("./monthly-payroll-model");
 const eightHourModels = new Set(["office-dunja","office-geri","office-judith"]);
 const fullDayMinutes = 480;
+const vacationRuleForModel = modelId => eightHourModels.has(modelId)
+  ? "Urlaub in 8-Stunden-Tagen. Jahresanspruch = 25 bzw. 30 Tage × Anstellungsgrad. Monatsgutschrift = Jahresanspruch ÷ 12. Abzug = gebuchte Urlaubsstunden ÷ 8 (höchstens das Tagessoll)."
+  : "";
 
 function vacationBasis(employee, asOf, models = []) {
   if (asOf < "2026-11-01" || !eightHourModels.has(employee.worktimeModelId)) {
@@ -48,7 +51,8 @@ function vacationEntitlement(employee, asOf, basis = vacationBasis(employee,asOf
   const eligibleDay=Math.min(day,new Date(Date.UTC(eligibleYear,eligibleMonth+1,0)).getUTCDate());
   const eligibleFrom=new Date(Date.UTC(eligibleYear,eligibleMonth,eligibleDay)).toISOString().slice(0,10);
   if (basis.factor==null) return null;
-  const annualDays=(asOf>=eligibleFrom?30:25)*basis.factor;
-  return {entry,eligibleFrom,unit:basis.unit,annualDays,monthlyDays:annualDays/12};
+  const fullTimeDays=asOf>=eligibleFrom?30:25;
+  const annualDays=fullTimeDays*basis.factor;
+  return {entry,eligibleFrom,unit:basis.unit,fullTimeDays,employmentPercent:basis.factor*100,annualDays,monthlyDays:annualDays/12};
 }
-module.exports={months,vacationEntitlement,vacationBasis,vacationDebit};
+module.exports={months,vacationEntitlement,vacationBasis,vacationDebit,vacationRuleForModel};

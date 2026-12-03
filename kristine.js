@@ -36,6 +36,7 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
   const MATERIAL_REQUESTS = path.join(ROOT, "material-requests.json");
   const MATERIAL_NOTIFY_STATE = path.join(ROOT, "material-notify-state.json");
   const EMPLOYEE_WORK_RULES = path.join(ROOT, "employee-work-rules.json");
+  const dietRulesFile=path.join(ROOT,"diet-rules.json");
   const ZA_OLD_LEDGER = path.join(ROOT, "za-old-ledger.json");
 
   let timeMutationTail = Promise.resolve();
@@ -68,7 +69,7 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
       if (file === TASKS) return require("./krisdrive-daily-review").mergeTasks(dataDir, await require("./customer-portal-access").mergePortalTasks(dataDir, Array.isArray(value) ? value : []));
       return [TIME_EVENTS, PROJECT_TIME_ARCHIVE, DAY_CORRECTIONS].includes(file) ? normalizeOfficeTimeData(value) : value;
     } catch (error) {
-      if ([MONTH_CLOSURES,TIME_EVENTS,PAYROLL_CORRECTIONS,MONTH_REOPENINGS,MONTH_BALANCE_ADJUSTMENTS,ZA_OLD_LEDGER].includes(file) && error.code !== "ENOENT") throw error;
+      if ([MONTH_CLOSURES,TIME_EVENTS,PAYROLL_CORRECTIONS,MONTH_REOPENINGS,MONTH_BALANCE_ADJUSTMENTS,ZA_OLD_LEDGER,dietRulesFile].includes(file) && error.code !== "ENOENT") throw error;
       if (file === TASKS) return require("./krisdrive-daily-review").mergeTasks(dataDir, await require("./customer-portal-access").mergePortalTasks(dataDir, []));
       return fallback;
     }
@@ -91,7 +92,7 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
     const previousPortalTasks = file === TASKS ? await readJson(TASKS, []) : null;
     if ([TIME_EVENTS, PROJECT_TIME_ARCHIVE, DAY_CORRECTIONS].includes(file)) value = normalizeOfficeTimeData(value);
     const customerPointChanges = file === TASKS ? require("./customer-portal-points").recordPortalTaskChanges(dataDir, previousPortalTasks, value) : [];
-    if ([MONTH_CLOSURES,PAYROLL_CORRECTIONS,MONTH_REOPENINGS,MONTH_BALANCE_ADJUSTMENTS,ZA_OLD_LEDGER].includes(file)) {
+    if ([MONTH_CLOSURES,PAYROLL_CORRECTIONS,MONTH_REOPENINGS,MONTH_BALANCE_ADJUSTMENTS,ZA_OLD_LEDGER,dietRulesFile].includes(file)) {
       const temporary = `${file}.tmp`;
       await fsp.writeFile(temporary,JSON.stringify(value,null,2),"utf8");
       await fsp.rename(temporary,file);
@@ -3324,6 +3325,24 @@ const open = taskId
   }));
 
 
+  const dietRules=require("./diet-rules");
+  const getDietRules=async()=>dietRules.validateRules(await readJson(dietRulesFile,null))||dietRules.defaults;
+  app.get("/kristine/api/diet-rules",async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    res.json({ok:true,rules:await getDietRules(),groups:dietRules.groups,categories:dietRules.categories});
+  });
+  app.put("/kristine/api/diet-rules",serializedTimeMutation(async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    const rules=dietRules.validateRules(req.body?.rules);
+    if(!rules)return res.status(400).json({ok:false,error:"Bitte Gruppe, Zeitgrenze und Diätenart prüfen."});
+    try{
+      await writeJson(dietRulesFile,rules);
+      res.json({ok:true,rules});
+    }catch(error){
+      res.status(500).json({ok:false,error:"Die Diätenregeln konnten nicht gespeichert werden."});
+    }
+  }));
+
   // KRISTOOL 0023.43 · Diätenbericht 16.–15.
   app.get("/kristine/api/diet-report", async (req, res) => {
     if (!requireAdmin(req, res)) return;
@@ -3334,12 +3353,13 @@ const open = taskId
         return res.status(400).json({ ok:false, error:"Zeitraum prüfen." });
       }
 
-      const [allEvents, states, corrections, employees, employeeWorkRules] = await Promise.all([
+      const [allEvents, states, corrections, employees, employeeWorkRules, rules, assignments, holidays] = await Promise.all([
         readJson(TIME_EVENTS, []),
         readJson(STATES, {}),
         readJson(DAY_CORRECTIONS, []),
         typeof readEmployees === "function" ? readEmployees() : [],
         readJson(EMPLOYEE_WORK_RULES, {}),
+        getDietRules(),readJson(ASSIGNMENTS,[]),readJson(path.join(dataDir,"_system","holidays.json"),[]),
       ]);
 
       const dates = [];
@@ -3414,15 +3434,6 @@ const open = taskId
         if(employeeWorkRules?.[employeeId]?.buak===true)return "buak";
         return /\bmaler\b/i.test(String(employee?.role||""))?"maler":"none";
       };
-      const allowanceFor = (model,siteMinutes,workMinutes=0) => {
-        const minutes=Math.max(0,Number(siteMinutes)||0);
-        if(model==="employee6")return workMinutes>360?"employee6":"";
-        if(model==="buak")return minutes>=540?"buak_gross":minutes>=180?"buak_klein":"";
-        if(model==="site6")return minutes>=360?"site6":"";
-        if(model==="maler")return minutes>180?"maler":"";
-        return "";
-      };
-
       const people = [...(employees || [])]
         .filter(employee => employee && (employee.id || employee.employeeId))
         .sort((a,b) => {
@@ -3445,7 +3456,13 @@ const open = taskId
           let siteMinutes = 0, workMinutes = 0, flMinutes = 0, chMinutes = 0;
 
           for (const segment of segments) {
-            if (segment.type !== "work") continue;
+            if (segment.type !== "work") {
+              if (dailyAllowanceModel==="employee6" && segment.type==="up" &&
+                  (String(segment.unproductiveCode)==="022" || /^(buro|buero)(\b|$)/.test(cleanText(segment.reason)))) {
+                workMinutes+=minutesOf(segment);
+              }
+              continue;
+            }
             const duration = minutesOf(segment);
             if (!duration) continue;
 
@@ -3462,18 +3479,21 @@ const open = taskId
             String(row.employeeId) === employeeId && String(row.date) === date
           );
           const override = parseOverride(correction?.note || "");
-          const automaticType=allowanceFor(dailyAllowanceModel,siteMinutes,workMinutes);
-          const taggeld=finalFlag(override.taggeld,Boolean(automaticType));
-          const allowanceType=taggeld?(automaticType||(dailyAllowanceModel==="buak"?(siteMinutes>=540?"buak_gross":"buak_klein"):"manual")):"";
+          const plannedAbsence=employeeAbsenceForDay(assignments,employee,date)?.type;
+          const absenceLabels={urlaub:"Urlaub",krank:"Krankenstand",za:"Zeitausgleich",feiertag:"Feiertag",arzt:"Arzttermin",sonderurlaub:"Sonderurlaub"};
+          const absence=segments.some(payrollModel.isTimeOffInLieu) ? "Zeitausgleich" :
+            absenceLabels[plannedAbsence] || (holidays.some(row=>row.date===date)?"Feiertag":"") ||
+            ({900:"Urlaub",901:"Krankenstand",904:"Feiertag",911:"Sonderurlaub"})[
+              segments.find(row=>["900","901","904","911"].includes(row.unproductiveCode))?.unproductiveCode];
+          const decision=dietRules.evaluateDiet(rules,dailyAllowanceModel,{siteMinutes,workMinutes},override.taggeld,absence);
 
           rows.push({
             date,
-            taggeld,
-            allowanceType,
-            dietPainter:taggeld&&["maler","none"].includes(dailyAllowanceModel)?1:0,
-            dietEmployee:taggeld&&["employee6","site6"].includes(dailyAllowanceModel)?1:0,
-            dietSmall:allowanceType==="buak_klein"?1:0,
-            dietLarge:allowanceType==="buak_gross"?1:0,
+            ...decision,
+            dietPainter:decision.allowanceType==="maler"?1:0,
+            dietEmployee:["employee6","site6"].includes(decision.allowanceType)?1:0,
+            dietSmall:decision.allowanceType==="buak_klein"?1:0,
+            dietLarge:decision.allowanceType==="buak_gross"?1:0,
             flMinutes,
             flDay: finalFlag(override.fl, flMinutes > 0),
             chMinutes,
@@ -3484,6 +3504,7 @@ const open = taskId
         reportEmployees.push({
           employeeId,
           employeeName,
+          active:employee.active!==false,
           personalNumber: personalNo(employee),
           dailyAllowanceModel,
           rows,
