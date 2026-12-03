@@ -60,3 +60,15 @@ test("calendar month follows the selected day and the PDF prints reason and fina
   assert.match(html,/Regel erfüllt<\/td>.*<td>1<\/td>/);
   assert.match(html,/Zeitausgleich/);
 });
+
+test("the archive PDF has a separate page for each employee and handles BUAK",async()=>{
+  const {createRuleSheet}=require("../kriszeit-rule-sheet");
+  const {defaults}=require("../diet-rules");
+  const {PDFDocument}=require("pdf-lib");
+  const pdf=await createRuleSheet({date:"2026-12-03",rules:defaults,people:[
+    {name:"Judith Krista",number:"54",dietGroup:"none",week:[480,240,0,0,480,0,0],
+     entitlement:{unit:"eightHourDay",annualDays:12.5,monthlyDays:12.5/12,fullTimeDays:25,employmentPercent:50}},
+    {name:"Mitarbeiter BUAK",number:"20",dietGroup:"buak",buak:true}
+  ]});
+  assert.equal((await PDFDocument.load(pdf)).getPageCount(),2);
+});

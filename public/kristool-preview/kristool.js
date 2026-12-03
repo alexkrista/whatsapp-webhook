@@ -587,6 +587,22 @@ async function saveDietRules(){
   finally{button.disabled=false;}
 }
 
+async function openPayrollRules(){
+  const popup=window.open("","_blank");
+  if(!popup)return toast("Popup blockiert – bitte Popups für KRISZEIT erlauben.",true);
+  popup.document.body.textContent="Regelblätter werden erstellt …";
+  try{
+    const response=await fetch(api("/kristine/api/payroll-rule-sheet"));
+    if(!response.ok)throw Error((await response.json()).error||`HTTP ${response.status}`);
+    const url=URL.createObjectURL(await response.blob());
+    popup.location.replace(url);
+    const cleanup=setInterval(()=>{if(popup.closed){URL.revokeObjectURL(url);clearInterval(cleanup);}},1000);
+  }catch(error){
+    popup.close();
+    toast(error.message,true);
+  }
+}
+
 function openDietReport(){
   const period=dietReportPeriod();
   $("dietFrom").value=period.from;
@@ -2128,7 +2144,7 @@ document.addEventListener("click",event=>{
   const target=event.target;
   const button=target?.closest?.(
     "#openEmployeeLogic,#closeEmployeeLogic,#saveEmployeeLogic,"+
-    "#openDietReport,#closeDietReport,#createDietReport,#saveDietRules,[data-diet-preset],"+
+    "#openDietReport,#closeDietReport,#createDietReport,#saveDietRules,#openPayrollRules,[data-diet-preset],"+
     "#openBuakVacationReport,#closeBuakVacationReport,#createBuakVacationReport"
   );
 
@@ -2141,6 +2157,7 @@ document.addEventListener("click",event=>{
     if(button.id==="closeDietReport") return closeDietReport();
     if(button.id==="createDietReport") return createDietReport();
     if(button.id==="saveDietRules") return saveDietRules();
+    if(button.id==="openPayrollRules") return openPayrollRules();
     if(button.dataset.dietPreset) return selectDietPeriod(button.dataset.dietPreset);
     if(button.id==="openBuakVacationReport") return openBuakVacationReport();
     if(button.id==="closeBuakVacationReport") return closeBuakVacationReport();
