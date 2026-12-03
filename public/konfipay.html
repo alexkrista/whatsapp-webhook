@@ -525,11 +525,16 @@ async function renderLiquidity(bank){
  line(complete?'Bankkonten · erwartet':'Bankkonten · nach Umsätzen',Object.keys(totals).length?Object.entries(totals).map(([c,v])=>money(decimal(v),c)).join(' · '):'Nicht verfügbar');
  async function timed(url,limit=6000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),limit);try{const r=await fetch(url,{cache:'no-store',signal:controller.signal});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Abruf fehlgeschlagen');return d;}catch(e){if(e.name==='AbortError')throw Error('Zeitlimit erreicht');throw e;}finally{clearTimeout(timer);}}
  const [businessResult,privateResult,cashResult,enableResult]=await Promise.allSettled([timed('/revolut/balances'),timed('/controlling/import/balances'),timed('/incoming/kassa/book/balance'),timed('/incoming/revolut-personal/status',25000)]);
- let revolut=null;
- if(businessResult.status==='fulfilled'){revolut=businessResult.value;try{const visibleRevolut=Object.entries(revolut.totals||{}).filter(([c,v])=>c==='EUR'||cents(v)!==0n);
-   line('Revolut Business',visibleRevolut.length?visibleRevolut.map(([c,v])=>money(v,c)).join(' · '):money('0.00','EUR')+(revolut.stale?' · letzter bekannter Stand':''));
-   for(const [currency,value] of visibleRevolut)totals[currency]=(totals[currency]||0n)+cents(value);if(revolut.stale)complete=false;
-  }catch(e){complete=false;line('Revolut Business','Ungültiger Bestand');}
+ if(businessResult.status==='fulfilled'){
+  try{
+   const revolut=businessResult.value;
+   const accounts=(revolut.accounts||[]).filter(account=>account.currency==='EUR'&&account.state==='active'&&String(account.name||'').trim().toLowerCase()==='main');
+   if(accounts.length!==1)throw Error('EUR-Hauptkonto nicht eindeutig verfügbar');
+   const balance=cents(accounts[0].balance);
+   line('Revolut Business',money(decimal(balance),'EUR')+(revolut.stale?' · letzter bekannter Stand':''));
+   totals.EUR=(totals.EUR||0n)+balance;
+   if(revolut.stale)complete=false;
+  }catch(e){complete=false;line('Revolut Business',e.message);}
  }else{complete=false;line('Revolut Business','Nicht verfügbar · '+businessResult.reason.message);}
  link('Revolut Business','/incoming/revolut','Belege zuordnen →');
  const enable=enableResult.status==='fulfilled'?enableResult.value:null;
