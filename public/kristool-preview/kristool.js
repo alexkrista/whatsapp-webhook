@@ -437,7 +437,7 @@ function dietPrintReport(data,{mode="summary",popup=null}={}){
 
   const employees=[...(data.employees||[])].filter(employee=>{
     const total=totalsFor(employee);
-    return total.taggeld>0||total.flMinutes>0||total.flDay>0||total.chMinutes>0||total.chDay>0;
+    return employee.dailyAllowanceModel==="employee6"||total.taggeld>0||total.flMinutes>0||total.flDay>0||total.chMinutes>0||total.chDay>0;
   }).sort((a,b)=>{
     const na=Number(String(a.personalNumber||"").replace(/\D/g,""))||999999;
     const nb=Number(String(b.personalNumber||"").replace(/\D/g,""))||999999;
