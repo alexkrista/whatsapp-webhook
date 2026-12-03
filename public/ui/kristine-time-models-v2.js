@@ -91,10 +91,12 @@
       <button type="button" class="tm2-add" data-add-row="${key}">+ neue Zeile</button>
     </section>`;
   }
+  let vacationRules={};
   function modelHtml(model){
     model.blocks=model.blocks||emptyBlocks();
     return `<article class="tm2-card" data-model-card="${esc(model.id)}">
       <div class="tm2-head"><div><div class="tm2-name">${esc(model.name||"Arbeitsmodell")}</div><small>${model.id==="krista-standard"?"Produktionsmodell – bei Saisonwechsel einfach die Zeitzeilen ändern.":"Zuordnung erfolgt in der Mitarbeiterkarte."}</small></div><div class="tm2-head-actions"><button type="button" class="secondary" data-rename-model="1">Umbenennen</button>${model.systemProtected?"":`<button type="button" class="danger" data-remove-model="1">Löschen</button>`}</div></div>
+      ${vacationRules[model.id]?'<p class="tm2-empty"><strong>Urlaubsberechnung</strong><br>'+esc(vacationRules[model.id])+'</p>':""}
       ${BLOCKS.map(([key,title,subtitle])=>blockHtml(model,key,title,subtitle)).join("")}
       <div class="tm2-savebar"><span class="tm2-note"></span><button type="button" class="green" data-save-models="1">💾 Modelle speichern</button></div>
     </article>`;
@@ -117,6 +119,7 @@
     try{
       const response=await fetch(withToken("/kristine/api/worktime-models-v2"),{credentials:"same-origin"});
       const body=await response.json();if(!response.ok||body.ok===false)throw new Error(body.error||`HTTP ${response.status}`);
+      vacationRules=body.vacationRules||{};
       models=Array.isArray(body.models)?body.models:[];applyGlobals();render();
     }catch(error){if(el)el.innerHTML=`<div class="tm2-empty">Zeitmodelle konnten nicht geladen werden: ${esc(error.message)}</div>`}
     finally{loading=false}
@@ -126,6 +129,7 @@
     try{
       const response=await fetch(withToken("/kristine/api/worktime-models-v2"),{method:"PUT",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({models})});
       const body=await response.json();if(!response.ok||body.ok===false)throw new Error(body.error||`HTTP ${response.status}`);
+      vacationRules=body.vacationRules||{};
       models=Array.isArray(body.models)?body.models:models;applyGlobals();render();
       document.querySelectorAll(".tm2-note").forEach(n=>n.textContent="✓ gespeichert");
       const old=document.getElementById("modelSavedNote");if(old)old.textContent="✓ zentral gespeichert";

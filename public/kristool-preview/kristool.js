@@ -400,18 +400,22 @@ async function request(path, options={}){
 }
 
 
-function dietReportPeriod(dateISO=state.activeDate){
-  const d=new Date(`${dateISO}T12:00:00`);
-  let from,to;
-  if(d.getDate()>=16){
-    from=new Date(d.getFullYear(),d.getMonth(),16,12);
-    to=new Date(d.getFullYear(),d.getMonth()+1,15,12);
-  }else{
-    from=new Date(d.getFullYear(),d.getMonth()-1,16,12);
-    to=new Date(d.getFullYear(),d.getMonth(),15,12);
-  }
-  const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
-  return {from:iso(from),to:iso(to)};
+function dietReportDate(){return /^\d{4}-\d{2}-\d{2}$/.test(state.activeDate||"")?new Date(`${state.activeDate}T12:00:00`):new Date();}
+function dietDateISO(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;}
+function dietReportPeriod(){
+  const date=dietReportDate(),year=date.getFullYear(),month=date.getMonth();
+  const offset=date.getDate()>=16?0:-1;
+  return {from:dietDateISO(new Date(year,month+offset,16,12)),to:dietDateISO(new Date(year,month+offset+1,15,12))};
+}
+
+function selectDietPeriod(preset){
+  const date=dietReportDate();
+  const month=date.getMonth(),year=date.getFullYear();
+  const period=preset==="period"?dietReportPeriod():{
+    from:dietDateISO(new Date(year,month,1,12)),to:dietDateISO(new Date(year,month+1,0,12))
+  };
+  $("dietFrom").value=period.from;
+  $("dietTo").value=period.to;
 }
 
 function dietMinutesLabel(total){
@@ -475,17 +479,18 @@ function dietPrintReport(data,{mode="summary",popup=null}={}){
     </table>
   </section>`;
 
-  const detailPages=mode==="detail"?employees.map(employee=>{
+  const detailEmployees=(data.employees||[]).filter(employee=>employee.active!==false||employees.includes(employee));
+  const detailPages=mode==="detail"?detailEmployees.map(employee=>{
     const total=totalsFor(employee);
     const employeeFl=total.flMinutes>0||total.flDay>0,employeeCh=total.chMinutes>0||total.chDay>0;
     const body=(employee.rows||[]).map(row=>`<tr>
-      <td>${escape(dateLabel(row.date))}</td><td>${row.dietSmall||""}</td><td>${row.dietLarge||""}</td><td>${row.taggeld||""}</td>${employeeFl?`<td>${row.flMinutes?dietMinutesLabel(row.flMinutes):""}</td><td>${row.flDay||""}</td>`:""}${employeeCh?`<td>${row.chMinutes?dietMinutesLabel(row.chMinutes):""}</td><td>${row.chDay||""}</td>`:""}
+      <td>${escape(dateLabel(row.date))}</td><td class="diet-reason">${escape(row.reason||"")}</td><td>${row.dietSmall||""}</td><td>${row.dietLarge||""}</td>${employeeFl?`<td>${row.flMinutes?dietMinutesLabel(row.flMinutes):""}</td><td>${row.flDay||""}</td>`:""}${employeeCh?`<td>${row.chMinutes?dietMinutesLabel(row.chMinutes):""}</td><td>${row.chDay||""}</td>`:""}<td>${row.taggeld||""}</td>
     </tr>`).join("");
     return `<section class="diet-page">
       <header><div><small>FARBEN KRISTA · DIÄTENNACHWEIS</small><h1>${escape(employee.personalNumber?employee.personalNumber+" · ":"")}${escape(employee.employeeName)}</h1></div><strong>${escape(periodLabel)}</strong></header>
-      <table><thead><tr><th>Datum</th><th>Klein</th><th>Groß</th><th>Gesamt</th>${employeeFl?"<th>FL Std.</th><th>FL Tag</th>":""}${employeeCh?"<th>CH Std.</th><th>CH Tag</th>":""}</tr></thead>
+      <table class="diet-detail"><thead><tr><th>Datum</th><th class="diet-reason">Regel / Grund</th><th>Klein</th><th>Groß</th>${employeeFl?"<th>FL Std.</th><th>FL Tag</th>":""}${employeeCh?"<th>CH Std.</th><th>CH Tag</th>":""}<th>Diät</th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><th>SUMME</th><th>${total.dietSmall||"–"}</th><th>${total.dietLarge||"–"}</th><th>${total.taggeld||"–"}</th>${employeeFl?`<th>${dietMinutesLabel(total.flMinutes)}</th><th>${total.flDay}</th>`:""}${employeeCh?`<th>${dietMinutesLabel(total.chMinutes)}</th><th>${total.chDay}</th>`:""}</tr></tfoot>
+      <tfoot><tr><th>SUMME</th><th></th><th>${total.dietSmall||"–"}</th><th>${total.dietLarge||"–"}</th>${employeeFl?`<th>${dietMinutesLabel(total.flMinutes)}</th><th>${total.flDay}</th>`:""}${employeeCh?`<th>${dietMinutesLabel(total.chMinutes)}</th><th>${total.chDay}</th>`:""}<th>${total.taggeld||"–"}</th></tr></tfoot>
       </table>
     </section>`;
   }).join(""):"";
@@ -508,12 +513,78 @@ function dietPrintReport(data,{mode="summary",popup=null}={}){
       tfoot th{font-weight:900;border-top:2px solid #789180;background:#f1f5f2}
       .summary-table th:nth-child(1),.summary-table td:nth-child(1){width:11%;text-align:left}
       .summary-table th:nth-child(2),.summary-table td:nth-child(2){width:31%;text-align:left}
+      .diet-detail th:first-child,.diet-detail td:first-child{width:15%}
+      .diet-detail .diet-reason{width:44%;text-align:left}
       .summary-page h1{font-size:22px}
       @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     </style></head><body>${summaryPage}${detailPages}</body></html>`);
   popup.document.close();
   popup.focus();
   setTimeout(()=>popup.print(),250);
+}
+
+let dietRuleSettings=null;
+
+function dietRuleRow(group,rule){
+  const row=document.createElement("div");
+  row.className="diet-rule-row";
+  row.dataset.dietGroup=group;
+  row.innerHTML='<select aria-label="Zeitbasis" data-rule="basis"><option value="work">Arbeitszeit</option><option value="site">Baustellenzeit</option></select>'+
+    '<select aria-label="Vergleich" data-rule="strict"><option value="true">Mehr als</option><option value="false">Ab</option></select>'+
+    '<label>Minuten<input aria-label="Grenze in Minuten" data-rule="minutes" type="number" min="1" max="1440" step="1"></label>'+
+    '<select aria-label="Diätenart" data-rule="category"></select><button type="button" class="btn secondary">Entfernen</button>';
+  const categories=row.querySelector('[data-rule="category"]');
+  for(const [key,name] of Object.entries(dietRuleSettings.categories))categories.add(new Option(name,key));
+  for(const key of ["basis","strict","minutes","category"])row.querySelector(`[data-rule="${key}"]`).value=String(rule[key]);
+  row.querySelector("button").onclick=()=>row.remove();
+  return row;
+}
+
+async function loadDietRules(){
+  const host=$("dietRules"),status=$("dietRulesStatus"),save=$("saveDietRules");
+  host.replaceChildren();
+  save.disabled=true;
+  status.textContent="Regeln werden geladen …";
+  try{
+    dietRuleSettings=await request("/kristine/api/diet-rules");
+    for(const [group,title] of Object.entries(dietRuleSettings.groups)){
+      const section=document.createElement("fieldset"),legend=document.createElement("legend");
+      legend.textContent=title;
+      section.append(legend);
+      for(const rule of dietRuleSettings.rules[group])section.append(dietRuleRow(group,rule));
+      const add=document.createElement("button");
+      add.className="btn secondary";
+      add.type="button";
+      add.textContent="Regel hinzufügen";
+      add.onclick=()=>add.before(dietRuleRow(group,{basis:"site",strict:false,minutes:360,category:group==="buak"?"buak_klein":group}));
+      section.append(add);
+      host.append(section);
+    }
+    const noRule=document.createElement("p");
+    noRule.textContent="Ohne Diätenmodell gilt keine automatische Diätenregel.";
+    host.append(noRule);
+    status.textContent="";
+    save.disabled=false;
+  }catch(error){status.textContent=error.message;}
+}
+
+async function saveDietRules(){
+  const status=$("dietRulesStatus"),button=$("saveDietRules");
+  const rules=Object.fromEntries(Object.keys(dietRuleSettings.groups).map(group=>[group,[]]));
+  for(const row of $("dietRules").querySelectorAll("[data-diet-group]")){
+    const value=key=>row.querySelector(`[data-rule="${key}"]`).value;
+    if(!row.querySelector("input").checkValidity()||!value("minutes")){
+      status.textContent="Bitte eine Zeitgrenze zwischen 1 und 1.440 Minuten eintragen.";
+      return;
+    }
+    rules[row.dataset.dietGroup].push({basis:value("basis"),strict:value("strict")==="true",minutes:Number(value("minutes")),category:value("category")});
+  }
+  button.disabled=true;
+  try{
+    await request("/kristine/api/diet-rules",{method:"PUT",body:JSON.stringify({rules})});
+    status.textContent="Regeln gespeichert.";
+  }catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
 }
 
 function openDietReport(){
@@ -523,6 +594,7 @@ function openDietReport(){
   document.querySelector('input[name="dietMode"][value="summary"]').checked=true;
   $("dietReportStatus").textContent="Standard: nur Zusammenfassung.";
   $("dietReportModal").hidden=false;
+  loadDietRules();
 }
 function closeDietReport(){ $("dietReportModal").hidden=true; }
 async function createDietReport(){
@@ -2051,34 +2123,12 @@ init();
 
 
 
-document.querySelectorAll("[data-diet-preset]").forEach(button=>button.addEventListener("click",()=>{
-  const d=new Date(`${state.activeDate}T12:00:00`);
-  if(button.dataset.dietPreset==="period"){
-    const p=dietReportPeriod();$("dietFrom").value=p.from;$("dietTo").value=p.to;
-  }else{
-    const iso=x=>`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
-    $("dietFrom").value=iso(new Date(d.getFullYear(),d.getMonth(),1,12));
-    $("dietTo").value=iso(new Date(d.getFullYear(),d.getMonth()+1,0,12));
-  }
-}));
-
-// 0023.52: robuste Event-Delegation für dynamische/neu gerenderte Kopfbuttons.
-document.addEventListener("click",(event)=>{
-  const button=event.target.closest?.("#openEmployeeLogic,#openDietReport,#openBuakVacationReport");
-  if(!button)return;
-  event.preventDefault();
-  if(button.id==="openEmployeeLogic")openEmployeeLogic();
-  if(button.id==="openDietReport")openDietReport();
-  if(button.id==="openBuakVacationReport")openBuakVacationReport();
-});
-
-
 // 0023.52 · robuste Modals: Öffnen, Schließen, Speichern, PDF.
 document.addEventListener("click",event=>{
   const target=event.target;
   const button=target?.closest?.(
     "#openEmployeeLogic,#closeEmployeeLogic,#saveEmployeeLogic,"+
-    "#openDietReport,#closeDietReport,#createDietReport,"+
+    "#openDietReport,#closeDietReport,#createDietReport,#saveDietRules,[data-diet-preset],"+
     "#openBuakVacationReport,#closeBuakVacationReport,#createBuakVacationReport"
   );
 
@@ -2090,6 +2140,8 @@ document.addEventListener("click",event=>{
     if(button.id==="openDietReport") return openDietReport();
     if(button.id==="closeDietReport") return closeDietReport();
     if(button.id==="createDietReport") return createDietReport();
+    if(button.id==="saveDietRules") return saveDietRules();
+    if(button.dataset.dietPreset) return selectDietPeriod(button.dataset.dietPreset);
     if(button.id==="openBuakVacationReport") return openBuakVacationReport();
     if(button.id==="closeBuakVacationReport") return closeBuakVacationReport();
     if(button.id==="createBuakVacationReport") return createBuakVacationReport();

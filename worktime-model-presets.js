@@ -169,9 +169,11 @@ function installKristineRoutes(){
       const requireAdmin=deps?.requireAdmin;
       const file=path.join(deps?.dataDir||DATA_DIR,"_system","worktime-models.json");
       const allowed=(req,res)=>typeof requireAdmin!=="function"?true:requireAdmin(req,res);
+      const {vacationRuleForModel}=require("./vacation-entitlement");
+      const vacationRules=models=>Object.fromEntries(models.map(model=>[model.id,vacationRuleForModel(model.id)]).filter(([,rule])=>rule));
       app.get("/kristine/api/worktime-models-v2",async(req,res)=>{
         if(!allowed(req,res))return;
-        try{const parsed=JSON.parse(await fsp.readFile(file,"utf8"));const models=(Array.isArray(parsed)?parsed:[]).map(ensureBlocks);res.json({ok:true,models,source:"worktime-models"});}
+        try{const parsed=JSON.parse(await fsp.readFile(file,"utf8"));const models=(Array.isArray(parsed)?parsed:[]).map(ensureBlocks);res.json({ok:true,models,vacationRules:vacationRules(models),source:"worktime-models"});}
         catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}
       });
       app.put("/kristine/api/worktime-models-v2",async(req,res)=>{
@@ -184,7 +186,7 @@ function installKristineRoutes(){
           const models=incoming.map(m=>cleanModel(m,byId.get(String(m?.id||""))||{})).filter(m=>m.id);
           await fsp.mkdir(path.dirname(file),{recursive:true});
           await fsp.writeFile(file,JSON.stringify(models,null,2),"utf8");
-          res.json({ok:true,models,source:"worktime-models"});
+          res.json({ok:true,models,vacationRules:vacationRules(models),source:"worktime-models"});
         }catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}
       });
       return result;
