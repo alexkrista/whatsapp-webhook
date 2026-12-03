@@ -3343,6 +3343,52 @@ const open = taskId
     }
   }));
 
+  function allowanceModelFor(employee,employeeWorkRules) {
+        if(String(employee?.worktimeModelId||"")==="office-alex")return "employee6";
+        const employeeId=String(employee?.id||employee?.employeeId||"");
+        const direct=String(employee?.dailyAllowanceModel||"").trim().toLowerCase();
+        if(["maler","buak","site6","none"].includes(direct))return direct;
+        if(employeeWorkRules?.[employeeId]?.buak===true)return "buak";
+        return /\bmaler\b/i.test(String(employee?.role||""))?"maler":"none";
+      }
+  app.get("/kristine/api/payroll-rule-sheet",async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    await startupReady;
+    try{
+      const [employees,models,workRules,rules]=await Promise.all([
+        readEmployees(),readJson(WORKTIME_MODELS,[]),readJson(EMPLOYEE_WORK_RULES,{}),getDietRules()
+      ]);
+      const date=localDateISO();
+      const monday=new Date(date+"T12:00:00Z");
+      monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+      const dates=Array.from({length:7},(_,offset)=>{
+        const day=new Date(monday);
+        day.setUTCDate(day.getUTCDate()+offset);
+        return day.toISOString().slice(0,10);
+      });
+      const people=employees.filter(employee=>employeeBelongsToDay(employee,date)).map(employee=>{
+        const personNumber=monthBalances.personnelNumber(employee);
+        const dietGroup=allowanceModelFor(employee,workRules);
+        return {
+          name:employee.name||employee.employeeName||employee.nickname||String(employee.id||employee.employeeId),
+          number:personNumber,
+          modelName:payrollModel.modelFor(models,employee)?.name||"",
+          week:dates.map(day=>payrollModel.schedule(models,employee,day).targetMinutes),
+          dietGroup,
+          buak:dietGroup==="buak"||["20","39"].includes(personNumber),
+          entitlement:vacationEntitlement(employee,date,vacationBasis(employee,date,models))
+        };
+      }).sort((a,b)=>a.name.localeCompare(b.name,"de-AT"));
+      if(!people.length)return res.status(404).json({ok:false,error:"Keine aktiven Mitarbeiter gefunden."});
+      const pdf=await require("./kriszeit-rule-sheet").createRuleSheet({date,people,rules});
+      res.setHeader("Cache-Control","private, no-store");
+      res.setHeader("Content-Disposition",`inline; filename="KRISZEIT-Diaeten-und-Urlaub-${date}.pdf"`);
+      res.type("application/pdf").send(pdf);
+    }catch(error){
+      res.status(500).json({ok:false,error:String(error.message||error)});
+    }
+  });
+
   // KRISTOOL 0023.43 · Diätenbericht 16.–15.
   app.get("/kristine/api/diet-report", async (req, res) => {
     if (!requireAdmin(req, res)) return;
@@ -3426,14 +3472,6 @@ const open = taskId
         ""
       ).trim();
 
-      const allowanceModelFor = employee => {
-        if(String(employee?.worktimeModelId||"")==="office-alex")return "employee6";
-        const employeeId=String(employee?.id||employee?.employeeId||"");
-        const direct=String(employee?.dailyAllowanceModel||"").trim().toLowerCase();
-        if(["maler","buak","site6","none"].includes(direct))return direct;
-        if(employeeWorkRules?.[employeeId]?.buak===true)return "buak";
-        return /\bmaler\b/i.test(String(employee?.role||""))?"maler":"none";
-      };
       const people = [...(employees || [])]
         .filter(employee => employee && (employee.id || employee.employeeId))
         .sort((a,b) => {
@@ -3448,7 +3486,7 @@ const open = taskId
       for (const employee of people) {
         const employeeId = String(employee.id || employee.employeeId);
         const employeeName = String(employee.name || employee.employeeName || employee.nickname || employeeId);
-        const dailyAllowanceModel=allowanceModelFor(employee);
+        const dailyAllowanceModel=allowanceModelFor(employee,employeeWorkRules);
         const rows = [];
 
         for (const date of dates) {

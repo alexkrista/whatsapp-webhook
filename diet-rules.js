@@ -52,4 +52,4 @@ function evaluateDiet(rules, group, {workMinutes,siteMinutes}, override, absence
   return {taggeld:0,allowanceType:"",reason:!workMinutes?"Keine Arbeitszeit erfasst":`Zu wenig Stunden (${limits.join(" / ")})`};
 }
 
-module.exports={groups,defaults,categories,validateRules,evaluateDiet};
+module.exports={groups,defaults,categories,ruleLabel,validateRules,evaluateDiet};
