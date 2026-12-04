@@ -230,7 +230,7 @@
     const netTotal=totalLine(/^Nettosumme\b/i),vatAmount=totalLine(/^(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:USt|MwSt|Umsatzsteuer)\b/i),grossTotal=totalLine(/^Bruttosumme\b/i);
     const pricePair=line=>String(line||"").match(/\s(\d[\d.]*,\d{2})\s+(\(?\s*\d[\d.]*,\d{2}\s*\)?)\s*$/);
     const flatStart=/^(\d{1,4}(?:\.\d{1,4}){0,3}\.?)\s+(\d[\d.]*(?:,\d+)?)\s+(m²|m2|m³|m3|m|lfm|Std\.?|h|VE|Stk\.?|Stück|Stueck|PA|Psch\.?|Pausch\.?|pauschal|Monat(?:e)?|Tag(?:e)?|Woche(?:n)?|kg|l)\s+(.+)$/i;
-    const isAwardLv=/AUFTRAGS\s*-\s*LEISTUNGSVERZEICHNIS/i.test(whole) && /^Zwischensumme netto\b/im.test(whole);
+    const isAwardLv=lines.some(line=>/AUFTRAGS-LEISTUNGSVERZEICHNIS/i.test(line.replace(/\s/g,""))) && /^Zwischensumme netto\b/im.test(whole);
     const lvPosition=/^(\d+(?:\.\d+){2}[A-Z])\s+(?:Z\s+)?(.+?)\s+([\d.]+,\d{2})\s+(M1|M2|M3|ST|HR)$/i;
     const lvPrice=/\bEP:\s*([\d. ]+,\d{2})\s+PP:\s*([\d. ]+,\d{2})\s*$/i;
     const lvRows=[];
