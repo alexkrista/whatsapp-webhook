@@ -163,7 +163,7 @@
       <div class="kcv2-card"><div class="kcv2-section-head"><h3>Kalkulationsweg · Einzelakte ${esc(currentJobId)}</h3><span class="kcv2-muted">Regie und Nachtrag Regie laufen getrennt von den fixen Auftragsstunden.</span></div><div class="kcv2-summary"><div class="kcv2-kpi"><span>Auftrag inkl. Nachträge</span><strong id="kcv2SumContract">–</strong></div><div class="kcv2-kpi warn"><span>Regie separat</span><strong id="kcv2SumRegie">–</strong></div><div class="kcv2-kpi"><span>Fremdleistung</span><strong id="kcv2SumExternal">–</strong></div><div class="kcv2-kpi"><span>Fahrt / Sonstiges</span><strong id="kcv2SumOther">–</strong></div><div class="kcv2-kpi emph"><span>KRISTA fixer Auftrag</span><strong id="kcv2SumFixed">–</strong></div><div class="kcv2-kpi"><span>Material</span><strong id="kcv2SumMaterial">–</strong></div><div class="kcv2-kpi"><span>Lohnanteil</span><strong id="kcv2SumLabor">–</strong></div><div class="kcv2-kpi emph"><span>Sollstunden</span><strong id="kcv2SumHours">–</strong></div></div></div>
       <div class="kcv2-card"><div class="kcv2-section-head"><div><h3>Positionen</h3><div class="kcv2-muted">Die Kurztexte werden gleichzeitig zur Mitarbeiteransicht. Preise sieht die Mannschaft nicht.</div></div><div class="kcv2-actions"><button id="kcv2AddOrder" type="button">+ Nachtrag Auftrag</button><button id="kcv2AddRegie" class="regie" type="button">+ Nachtrag Regie</button></div></div><div id="kcv2Rows">${positionRows()}</div></div>
       <div class="kcv2-card"><div class="kcv2-section-head"><div><h3>Vorschau für die Mannschaft</h3><div class="kcv2-muted">Genau diese vier Blöcke können die Mitarbeiter in KRISTINE GO sehen – ohne Preise.</div></div></div><div id="kcv2Team" class="kcv2-team">${teamHtml()}</div></div>
-      <div class="kcv2-savebar"><span id="kcv2SaveMsg" class="msg"></span><button id="kcv2Save" type="button">Kalkulation übernehmen</button></div>
+      <div class="kcv2-savebar"><span id="kcv2SaveMsg" class="msg"></span><button id="kcv2Plan" type="button">Auftrag einplanen</button><button id="kcv2Save" type="button">Kalkulation übernehmen</button></div>
     </div>`;
     bind();refreshNumbers();
   }
@@ -180,6 +180,7 @@
     document.getElementById("kcv2AddOrder").onclick=()=>addNachtrag("nachtrag_auftrag");
     document.getElementById("kcv2AddRegie").onclick=()=>addNachtrag("nachtrag_regie");
     document.getElementById("kcv2Save").onclick=save;
+    document.getElementById("kcv2Plan").onclick=openContractPlanning;
     document.getElementById("kcv2WwSelect")?.addEventListener('change',e=>{wwOfferIndex=Number(e.target.value)||0;if(wwPdfObjectUrl){URL.revokeObjectURL(wwPdfObjectUrl);wwPdfObjectUrl=''}render()});
     document.getElementById("kcv2WwShow")?.addEventListener('click',async e=>{const button=e.currentTarget,preview=document.getElementById('kcv2WwPreview');if(preview?.querySelector('iframe')){preview.innerHTML='';return}button.disabled=true;try{const file=await fetchWwOfferFile(wwOffers[wwOfferIndex]);if(wwPdfObjectUrl)URL.revokeObjectURL(wwPdfObjectUrl);wwPdfObjectUrl=URL.createObjectURL(file);preview.innerHTML=`<iframe src="${esc(wwPdfObjectUrl)}" title="WinWorker-Angebot"></iframe>`}catch(error){preview.innerHTML=`<div class="kcv2-status error">${esc(error.message)}</div>`}finally{button.disabled=false}});
     document.getElementById("kcv2WwImport")?.addEventListener('click',async e=>{const button=e.currentTarget;button.disabled=true;try{await handlePdf(await fetchWwOfferFile(wwOffers[wwOfferIndex]))}catch(error){const status=document.getElementById('kcv2ParseStatus');if(status){status.textContent=error.message;status.className='kcv2-status error'}}finally{button.disabled=false}});
@@ -276,6 +277,9 @@
     }
     return pages.join("\n");
   }
+  function openContractPlanning(){
+    window.KristaContractPlanning?.open({jobId:currentJobId,label:currentJob?.name||calculation?.subject,calc:derive(calculation),source:calculation?.rawText,api});
+  }
   async function handlePdf(file){
     const status=document.getElementById("kcv2ParseStatus");if(!/\.pdf$/i.test(file.name)){status.textContent="Bitte ein PDF verwenden.";status.className="kcv2-status error";return}
     const jobId=currentJobId,generation=loadSerial;
@@ -288,6 +292,7 @@
       document.dispatchEvent(new CustomEvent("krista:order-pdf-parsed",{detail:{jobId:currentJobId,positions:calculation.positions}}));
       render();
       const alternatives=parsed.positions.filter(row=>row.alternative).length,nextStatus=document.getElementById("kcv2ParseStatus");
+      if(window.KristaContractPlanning?.windowsIn(text).length)openContractPlanning();
       if(nextStatus)nextStatus.textContent=`✓ ${parsed.positions.length} Positionen erkannt aus ${file.name}${alternatives?` · ${alternatives} Alternativen zunächst nicht eingerechnet`:""} · Mit „Kalkulation übernehmen“ speichern`;
     }catch(error){if(jobId!==currentJobId||generation!==loadSerial)return;status.textContent="PDF konnte nicht übernommen werden: "+error.message;status.className="kcv2-status error"}
   }

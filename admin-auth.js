@@ -41,7 +41,7 @@ function requiredPermission(req) {
   if (pathname.startsWith("/admin/api/access/") && !["GET", "HEAD"].includes(method)) return "employeeAdmin";
   if (pathname === "/kristine/api/user-access" && method !== "GET") return "userAdmin";
   if (/^\/admin\/api\/employees(?:\/|$)/.test(pathname) && !["GET", "HEAD"].includes(method)) return "employeeAdmin";
-  if (pathname === "/kristine/api/assignments" && !["GET", "HEAD"].includes(method)) return "planningEdit";
+  if (["/kristine/api/assignments","/kristine/api/contract-staffing"].includes(pathname) && !["GET", "HEAD"].includes(method)) return "planningEdit";
   return "";
 }
 
