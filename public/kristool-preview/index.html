@@ -147,6 +147,10 @@
             <input id="correctionNote" type="text" placeholder="kurze Begründung">
           </label>
         </div>
+        <label id="earlyStartRow" hidden>
+          <input id="earlyStartConfirmed" type="checkbox">
+          Früher begonnen (Ausnahme von der 7-Uhr-Regel)
+        </label>
         <div id="kristineSegments" class="timeline empty">Noch keine Tagesfolie geöffnet.</div>
         <div class="segment-actions" id="segmentActions" hidden>
           <button class="mini-action" id="addWorkSegment">+ Arbeitsblock</button>
@@ -258,7 +262,7 @@
   </div>
   <div id="toast" class="toast"></div>
   <script src="/public/ui/topbar.js"></script>
-  <script src="kristool.js?v=0023.59-rule-sheet"></script>
+  <script src="kristool.js?v=0023.60-early-start"></script>
 
   <div class="logic-modal day-control-modal" id="dayControlModal" hidden>
     <div class="logic-dialog day-control-dialog" role="dialog" aria-modal="true" aria-labelledby="dayControlTitle">

@@ -1218,6 +1218,7 @@ async function loadDay(){
     state.segments=(seg.segments||[]).map(row=>({...row}));
     state.originalSegments=(seg.originalSegments||seg.segments||[]).map(row=>({...row}));
     state.correction=seg.correction||null;
+    $("earlyStartConfirmed").checked=state.correction?.earlyStartConfirmed===true;
     state.dietOverride=parseDietOverride(state.correction?.note||"");
     if(!state.monthClosed)applyAbsenceToDaySegments();
     const lunchFix=!state.monthClosed&&hasForeignSiteWork(state.segments)
@@ -1235,6 +1236,8 @@ async function loadDay(){
 }
 
 function clearDay(){
+  $("earlyStartRow").hidden=true;
+  $("earlyStartConfirmed").checked=false;
   state.monthClosed=false;
   state.dayRows=[];
   state.passengerRows=[];
@@ -1407,6 +1410,7 @@ function originalForSegment(row,index){
 }
 function renderSegments(){
   const box=$("kristineSegments"),rows=state.segments;
+  $("earlyStartRow").hidden=state.monthClosed||!rows.some(row=>["work","up"].includes(row.type)&&!row.lockedAbsence);
   if(state.monthClosed){
     box.className="timeline correction-list";
     box.innerHTML=`<p><strong>Monat abgeschlossen · Kriszeit fix</strong></p>${rows.map(row=>`<div class="source-line"><div><strong>${esc(row.from)}–${esc(row.to)}</strong><small>${esc(segmentLabel(row.type))}${row.reason?` · ${esc(row.reason)}`:""}</small></div><span class="source-duration">${durationLabel(Math.max(0,minutes(row.to)-minutes(row.from)))}</span></div>`).join("")}`;
@@ -1589,11 +1593,14 @@ async function saveCorrection(){
   if(!employeeId)return;
   const invalid=state.segments.some(row=>!normalizeTimeInput(row.from)||!normalizeTimeInput(row.to));
   if(invalid)return;
+  const earlyStartConfirmed=$("earlyStartConfirmed").checked;
+  const hasEarlyWork=state.segments.some(row=>["work","up"].includes(row.type)&&minutes(row.from)<420);
+  if(hasEarlyWork&&!earlyStartConfirmed)return toast("Vor 07:00 begonnen? Bitte mit dem Häkchen „Früher begonnen“ bestätigen.",true);
   const employeeName=$("employeeSelect").selectedOptions[0]?.textContent||employeeId;
   try{
     const data=await request(`/kristine/api/segments/${encodeURIComponent(employeeId)}/${encodeURIComponent(state.activeDate)}`,{
       method:"PUT",
-      body:JSON.stringify({employeeName,segments:state.segments,reason:$("correctionReason").value,note:correctionNoteWithDiet($("correctionNote").value),correctedBy:"Bettina / Büro"})
+      body:JSON.stringify({employeeName,segments:state.segments,earlyStartConfirmed:earlyStartConfirmed&&hasEarlyWork,reason:$("correctionReason").value,note:correctionNoteWithDiet($("correctionNote").value),correctedBy:"Bettina / Büro"})
     });
     state.segments=cloneSegments(data.segments);
     state.originalSegments=cloneSegments(data.originalSegments||state.originalSegments);
@@ -1612,12 +1619,29 @@ function renderCorrectionHistory(){
   box.hidden=false;
   box.innerHTML=`<strong>Letzte Korrektur</strong><span>${esc(last.by||state.correction.updatedBy||"Büro")} · ${new Date(last.at||state.correction.updatedAt).toLocaleString("de-AT")}${last.reason?` · ${esc(last.reason)}`:""}</span>`;
 }
+$("earlyStartConfirmed").addEventListener("change",()=>{
+  const checkbox=$("earlyStartConfirmed"),first=state.segments.find(row=>["work","up"].includes(row.type)&&!row.lockedAbsence);
+  if(!first)return;
+  if(checkbox.checked){
+    const recorded=minutes(first.actualFrom);
+    if(minutes(first.from)>=420&&(recorded!==null&&recorded<420))first.from=first.actualFrom;
+    if(minutes(first.from)>=420){
+      toast("Bitte den tatsächlichen Arbeitsbeginn vor 07:00 Uhr eintragen.");
+      return;
+    }
+  }else if(minutes(first.from)<420){
+    first.from="07:00";
+  }
+  renderSegments();
+  scheduleCorrectionSave(80);
+});
 $("correctionReason").addEventListener("change",()=>scheduleCorrectionSave(100));
 $("correctionNote").addEventListener("change",()=>scheduleCorrectionSave(100));
 $("addWorkSegment").addEventListener("click",()=>addSegment("work"));
 $("addPauseSegment").addEventListener("click",()=>addSegment("pause"));
 $("addUpSegment")?.addEventListener("click",()=>addSegment("up"));
 $("resetSegments").addEventListener("click",()=>{
+  $("earlyStartConfirmed").checked=false;
   state.segments=cloneSegments(state.originalSegments);
   renderSegments();
   scheduleCorrectionSave(80);
