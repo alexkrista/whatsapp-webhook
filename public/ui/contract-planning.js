@@ -3,6 +3,7 @@
 (function(){
   const escape=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const number=value=>Number(value).toLocaleString("de-AT",{maximumFractionDigits:2});
+  const money=value=>Number(value).toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
   const iso=date=>date.toISOString().slice(0,10);
   function weekBounds(year,week){
     const january=new Date(Date.UTC(year,0,4)),weekday=(january.getUTCDay()+6)%7;
@@ -83,13 +84,18 @@
       if(busy||!form.reportValidity()||(commit&&!preview))return;
       busy=true;save.disabled=true;result.textContent="Planung wird geprüft …";
       try{
+        const inputs=payload();
         const data=await api("/kristine/api/contract-staffing",{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({...payload(),commit,preview})});
+          body:JSON.stringify({...inputs,commit,preview})});
         if(data.saved){
           preview=null;result.textContent=`${data.planned.length} Einsätze in KRISPLAN eingeteilt.`;return;
         }
         preview=data.preview;
-        result.textContent=`Arbeitsanteil ${number(data.labor)} € · Kalkulationssatz inkl. Material ${number(data.effectiveRate)} €/h\n${number(data.targetMinutes/60)} Sollstunden · ${number(data.personDays)} Personentage · ${data.weekDays} Werktage im Zeitfenster\nRechnerischer Bedarf: ${data.neededPeople??"–"} Personen. ${data.planned.length?number((data.targetMinutes-data.remaining)/60)+" h mit der Auswahl einplanbar.": "Bitte die Mannschaft wählen."}${data.blocked.length?" "+data.blocked.length+" belegte Personentage übersprungen.":""}${data.remaining&&data.planned.length?" Offen: "+number(data.remaining/60)+" h.":""}`;
+        const plannedHours=data.targetMinutes/60;
+        const calculatedHours=data.labor/inputs.rate;
+        const rounding=Math.abs(plannedHours-calculatedHours)>1e-8
+          ? `\nFür den Einsatzplan auf volle Minuten aufgerundet: ${number(plannedHours)} Std.` : "";
+        result.textContent=`Planungsbetrag netto: ${money(inputs.net)}\nMaterialanteil (${number(inputs.material)} %): −${money(inputs.net-data.labor)}\nArbeitsanteil: ${money(data.labor)}\nSollstunden: ${money(data.labor)} ÷ ${money(inputs.rate)}/h = ${number(calculatedHours)} Std.${rounding}\n${number(data.personDays)} Personentage · ${data.weekDays} Werktage im Zeitfenster\nRechnerischer Bedarf: ${data.neededPeople??"–"} Personen. ${data.planned.length?number((data.targetMinutes-data.remaining)/60)+" h mit der Auswahl einplanbar.": "Bitte die Mannschaft wählen."}${data.blocked.length?" "+data.blocked.length+" belegte Personentage übersprungen.":""}${data.remaining&&data.planned.length?" Offen: "+number(data.remaining/60)+" h.":""}`;
         const details=dialog.querySelector("[data-preview-list]");
         details.hidden=!data.planned.length;
         dialog.querySelector("[data-rows]").innerHTML=data.planned.map(row=>`<div>${escape(row.date)} · ${escape(row.employeeName)} · ${escape(row.from)}–${escape(row.to)} · ${escape(row.note)}</div>`).join("");
