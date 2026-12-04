@@ -28,3 +28,25 @@ test('reading and editing a closed month cannot rewrite its frozen early start',
  const params={employeeId:'P',date:'2026-09-13'},r=await h.call('get','/kristine/api/segments/:employeeId/:date',{params});assert.equal(r.statusCode,200,JSON.stringify(r.body));assert.equal(r.body.segments[0].from,'06:45');assert.equal(r.body.monthClosed,true);
  const edit=await h.call('put','/kristine/api/segments/:employeeId/:date',{params,body:{segments}});assert.equal(edit.statusCode,409);
 });
+
+test('office can confirm an earlier start for one day, with audit and reload persistence',async t=>{
+ const h=await harness(t),url='/kristine/api/segments/:employeeId/:date';
+ const params={employeeId:'P',date:'2026-10-13'};
+ const segments=[
+   {type:'up',from:'06:30',to:'07:16',unproductiveCode:'022'},
+   {type:'work',from:'07:16',to:'12:00',jobId:'26101'}
+ ];
+ const put=(settings={},date=params.date)=>h.call('put',url,{params:{...params,date},body:{segments,...settings}});
+ const accepted=await put({earlyStartConfirmed:true});
+ assert.equal(accepted.statusCode,200,JSON.stringify(accepted.body));
+ assert.equal(accepted.body.correction.history.at(-1).earlyStartConfirmed,true);
+ assert.deepEqual(accepted.body.segments.map(row=>row.from),['06:30','07:16']);
+ const reload=await h.call('get',url,{params});
+ assert.equal(reload.body.segments[0].from,'06:30');
+ assert.equal(reload.body.correction.earlyStartConfirmed,true);
+ const archived=JSON.parse(await fs.readFile(path.join(h.root,'project-time-archive.json'),'utf8'));
+ assert.equal(archived[0].segments[0].from,'06:30');
+ assert.equal((await put()).body.segments[0].from,'06:30');
+ assert.equal((await put({},'2026-10-14')).body.segments[0].from,'07:00');
+ assert.equal((await put({earlyStartConfirmed:false})).body.segments[0].from,'07:00');
+});

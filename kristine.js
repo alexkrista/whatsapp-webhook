@@ -2274,6 +2274,8 @@ const open = taskId
         id: String(row.segmentId || `seg_${employeeId}_${date}_${index}`),
         type,
         from: row.at,
+        ...(row.actualAt ? {actualFrom:row.actualAt} : {}),
+        ...(row.earlyStartConfirmed===true ? {earlyStartConfirmed:true} : {}),
         to: toMinutes === null ? "" : hmFromMinutes(toMinutes),
         jobId: String(row.jobId || ""),
         jobName: String(row.jobName || ""),
@@ -2385,7 +2387,7 @@ const open = taskId
   function eventsForProjectSegments(row) {
     const segments = row.segments || [];
     const events = segments.flatMap((segment,index) => {
-      const base = {employeeId:row.employeeId,employeeName:row.employeeName,date:row.date,segmentId:segment.id || `project_${row.employeeId}_${row.date}_${index}`,source:"project_time",manual:true};
+      const base = {employeeId:row.employeeId,employeeName:row.employeeName,date:row.date,segmentId:segment.id || `project_${row.employeeId}_${row.date}_${index}`,source:"project_time",manual:true,...(segment.earlyStartConfirmed===true?{earlyStartConfirmed:true}:{})};
       const job = {jobId:segment.type === "work" ? segment.jobId : null,jobName:segment.type === "work" ? segment.jobName : ""};
       return [{...base,...job,type:eventTypeForSegment(segment),at:segment.from,reason:segment.reason || "",activityMode:productiveKind(segment),unproductiveCode:segment.unproductiveCode,unproductiveCategory:segment.unproductiveCategory,absenceType:segment.absenceType},
         ...(segment.to ? [{...base,...job,type:"ende",at:segment.to}] : [])];
@@ -2873,6 +2875,7 @@ const open = taskId
         originalSegments: closed && !project ? segments : correction?.originalSegments || segments,
         correction: correction && !(closed && !project) ? {
           reason: correction.reason || "",
+          earlyStartConfirmed:correction.earlyStartConfirmed===true,
           note: correction.note || "",
           updatedAt: correction.updatedAt || null,
           updatedBy: correction.updatedBy || "Büro",
@@ -3633,7 +3636,14 @@ const open = taskId
         unproductiveCode: String(segment.unproductiveCode || "").trim().slice(0, 12),
       })).map(normalizeOfficeTimeRow).filter((segment) => minutesFromHM(segment.from) !== null && (!segment.to || minutesFromHM(segment.to) !== null));
 
-      const rules = await readJson(EMPLOYEE_WORK_RULES, {});
+      const [rules,corrections] = await Promise.all([readJson(EMPLOYEE_WORK_RULES,{}),readJson(DAY_CORRECTIONS,[])]);
+      const savedCorrection=corrections.find(row => String(row.employeeId)===employeeId && row.date===date);
+      const hasEarlyWork=segments.some(row=>["work","up"].includes(row.type)&&minutesFromHM(row.from)<420);
+      const requestedEarly=req.body?.earlyStartConfirmed;
+      if(requestedEarly===true&&!hasEarlyWork)throw new Error("Bitte zuerst eine Arbeitszeit vor 07:00 Uhr eintragen.");
+      const earlyStartConfirmed=!closed&&!copiedFrom&&hasEarlyWork&&
+        (requestedEarly===true||(requestedEarly===undefined&&savedCorrection?.earlyStartConfirmed===true));
+      if(earlyStartConfirmed)segments=segments.map(row=>({...row,earlyStartConfirmed:true}));
       segments = normalizeSegments(segments,employeeId,date,rules,closed?[closed]:[]);
       segments.sort((a, b) => minutesFromHM(a.from) - minutesFromHM(b.from));
       for (let index = 0; index < segments.length; index += 1) {
@@ -3648,8 +3658,8 @@ const open = taskId
         }
       }
 
-      const [allEvents, states, reviewEntries, corrections] = await Promise.all([
-        readJson(TIME_EVENTS, []), readJson(STATES, {}), readJson(REVIEW_ENTRIES, []), readJson(DAY_CORRECTIONS, []),
+      const [allEvents, states, reviewEntries] = await Promise.all([
+        readJson(TIME_EVENTS, []), readJson(STATES, {}), readJson(REVIEW_ENTRIES, []),
       ]);
       const projectArchive = closed ? await readJson(PROJECT_TIME_ARCHIVE,[]) : [];
       const oldSegments = closed ? (projectArchive.find(row => String(row.employeeId) === employeeId && row.date === date)?.segments || []) : buildEditableSegments(allEvents, employeeId, date, states[employeeId] || {});
@@ -3657,7 +3667,7 @@ const open = taskId
         const row = await saveProjectSegments({employeeId,employeeName,date,segments,source:"project_correction_after_month_close"});
         return res.json({ok:true,segments,monthClosed:true,correction:{history:row.history},movedLinkedEntries:0});
       }
-      let correction = corrections.find(row => String(row.employeeId) === employeeId && String(row.date) === date);
+      let correction = savedCorrection;
       if (!correction) {
         correction = {
           id: `corr_${employeeId}_${date}`,
@@ -3670,6 +3680,7 @@ const open = taskId
       }
       correction.employeeName = employeeName;
       correction.reason = correctionReason;
+      correction.earlyStartConfirmed=earlyStartConfirmed;
       correction.note = correctionNote;
       correction.updatedBy = correctedBy;
       correction.updatedAt = new Date().toISOString();
@@ -3679,6 +3690,7 @@ const open = taskId
         by: correctedBy,
         reason: correctionReason,
         note: correctionNote,
+        earlyStartConfirmed,
         before: oldSegments,
         after: segments,
       });
@@ -3700,6 +3712,8 @@ const open = taskId
           activityMode:productiveKind(segment), detachedFromProject:false,
           ...(segment.type === "up" && unproductiveDetails(segment).category ? {unproductiveCategory:unproductiveDetails(segment).category,unproductiveCode:unproductiveDetails(segment).code,absenceType:segment.absenceType} : {}),
           segmentId: segment.id, source: "office", manual: true, createdAt,
+          ...(earlyStartConfirmed?{earlyStartConfirmed:true}:{}),
+          ...(segment.actualFrom?{actualAt:segment.actualFrom}:{}),
         });
       }
       const last = segments.at(-1);
@@ -3710,6 +3724,7 @@ const open = taskId
         jobName: last.type === "work" ? last.jobName : "",
         activityMode:"boundary", detachedFromProject:false,
         source: "office", manual: true, createdAt,
+        ...(earlyStartConfirmed?{earlyStartConfirmed:true}:{}),
       });
       await writeJson(TIME_EVENTS, [...retained, ...replacement].slice(-20000));
 
@@ -3766,6 +3781,7 @@ const open = taskId
         originalSegments: correction.originalSegments || oldSegments,
         correction: {
           reason: correction.reason || "",
+          earlyStartConfirmed,
           note: correction.note || "",
           updatedAt: correction.updatedAt,
           updatedBy: correction.updatedBy,
