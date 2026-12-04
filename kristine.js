@@ -2105,7 +2105,37 @@ const open = taskId
       res.json({ok:true,year,status:"planned",employees:employees.filter(e=>e.active!==false&&e.archived!==true).map(e=>({employeeId:String(e.id),employeeName:e.name,...helper.totals(assignments,e.id,from,to)}))});
     }catch(error){res.status(500).json({ok:false,error:String(error.message||error)})}
   });
-  app.put("/kristine/api/assignments", async (req, res) => {
+  app.post("/kristine/api/contract-staffing",serializedTimeMutation(async(req,res)=>{
+    if(!requireAdmin(req,res))return;
+    await startupReady;
+    try{
+      const data=req.body||{},jobId=String(data.jobId||"");
+      if(!/^[a-z0-9_-]{1,80}$/i.test(jobId))throw Error("Baustelle fehlt.");
+      const job=await readJobMeta(jobId);
+      if(!job?.name)throw Error("Baustelle nicht gefunden.");
+      const [employees,assignments,models,holidayRows,companyVacations]=await Promise.all([
+        readEmployees(),readJson(ASSIGNMENTS,[]),readJson(WORKTIME_MODELS,[]),
+        readJson(path.join(dataDir,"_system","holidays.json"),[]),readJson(path.join(dataDir,"_system","company-vacations.json"),[])
+      ]);
+      const holidays=new Set(holidayRows.map(row=>String(row.date)));
+      const result=require("./contract-staffing").staffingPreview(data,{
+        employees,assignments,holidays,jobId,today:localDateISO(),
+        workSchedule:(employee,date)=>dayControlPayrollSchedule(models,employee,date),employeeAvailable:employeeBelongsToDay,
+        isClosed:date=>companyVacations.some(row=>date>=row.from&&date<=row.to)
+      });
+      const digest=require("node:crypto").createHash("sha256").update(JSON.stringify([jobId,result])).digest("hex");
+      if(data.commit===true){
+        if(!result.planned.length||result.remaining>0)throw Error("Die gewählte Mannschaft hat im Zeitfenster zu wenig freie Stunden.");
+        if(data.preview!==digest)return res.status(409).json({ok:false,error:"Die Planung hat sich geändert. Bitte Vorschau neu berechnen."});
+        const added=result.planned.map(row=>({...row,id:require("node:crypto").randomUUID(),jobName:job.name,city:job.city||"",address:job.address||"",
+          cardType:"site",source:"contract_staffing"}));
+        await writeJson(ASSIGNMENTS,[...assignments.filter(row=>row.source!=="company_calendar"),...added]);
+      }
+      res.json({ok:true,...result,preview:digest,saved:data.commit===true});
+    }catch(error){res.status(400).json({ok:false,error:String(error.message||error)});}
+  }));
+
+  app.put("/kristine/api/assignments", serializedTimeMutation(async (req, res) => {
     if (!requireAdmin(req, res)) return;
     try {
       const rows = Array.isArray(req.body?.assignments) ? req.body.assignments.filter(row=>row.source!=="company_calendar") : [];
@@ -2157,7 +2187,7 @@ const open = taskId
     } catch (e) {
       res.status(500).json({ ok: false, error: String(e?.message || e) });
     }
-  });
+  }));
 
   app.post("/kristine/api/message", async (req, res) => {
     if (!requireAdmin(req, res)) return;
