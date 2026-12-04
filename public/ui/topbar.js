@@ -237,7 +237,7 @@
     loadScriptOnce("/public/ui/baustellen-collection.js?v=20260913-sammelmappe-1", "data-krista-baustellen-collection");
     // Diese vorhandenen Module waren früher indirekt an KRISADMIN gekoppelt.
     // Auf dem neuen KRISTINE-Pfad müssen sie ausdrücklich mitgeladen werden.
-    loadScriptOnce("/public/ui/baustellen-calculation-v2.js?v=20261204-contract-planning", "data-krista-kalkulation-v1");
+    loadScriptOnce("/public/ui/baustellen-calculation-v2.js?v=20261204-award-lv", "data-krista-kalkulation-v1");
     loadScriptOnce("/public/ui/baustellen-calculation-grid-v2.js?v=20260913-offer-positions-1", "data-krista-kalkulation-grid-v2");
     loadScriptOnce("/public/ui/document-template.js?v=20260920-net-line", "data-krista-document-template");
     loadOfferBuilder();
