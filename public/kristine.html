@@ -425,6 +425,9 @@ label{display:block;font-size:12px;color:#666;margin:0 0 4px}input,select,textar
       <div><label for="timeCopyEmployee">📋 Wie …</label><select id="timeCopyEmployee"><option value="">– Korrektur übernehmen von –</option></select><div id="timeCopyHint" class="time-copy-hint">Einen bereits korrigierten Mitarbeiter wählen; die Abschnitte werden zur Kontrolle übernommen.</div></div>
       <button type="button" class="secondary" onclick="copyTimeEditorFromEmployee()">Übernehmen</button>
     </div>
+    <div id="timeEditorEarlyStart" hidden style="margin:10px 0">
+      <label><input id="timeEditorEarlyStartConfirmed" type="checkbox" onchange="setTimeEditorEarlyStart(this.checked)"> Früher begonnen (Ausnahme von der 7-Uhr-Regel)</label>
+    </div>
     <div id="timeEditorTable"></div>
     <div id="timeEditorActions" class="actions" style="margin-top:12px">
       <button id="timeAddWork" type="button" class="green" onclick="addTimeEditorRow('work')">+ Arbeit</button>
@@ -1174,6 +1177,9 @@ function timeEditorContextCell(seg,index){
   return '<span class="small">–</span>';
 }
 function renderTimeEditor(){
+  const earlyStartRow=document.getElementById('timeEditorEarlyStart');
+  earlyStartRow.hidden=timeEditorMonthClosed||Boolean(timeEditorCopiedFrom)||!timeEditorSegments.some(row=>row.type==='work'||row.type==='up');
+
   let rows='',lastWork=null;
   const lastIndex=timeEditorSegments.length-1;
   for(let index=0;index<timeEditorSegments.length;index++){
@@ -1206,6 +1212,17 @@ function renderTimeEditor(){
   const last=timeEditorSegments.at(-1);const continues=Boolean(last&&!last.to);
   timeEditorTable.innerHTML=`<table class="time-editor-table"><thead><tr><th>Art</th><th>Von</th><th>Bis</th><th>Baustelle / UP-Grund</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="small">Noch keine Buchung vorhanden.</td></tr>'}</tbody></table><div class="time-editor-summary"><span>Arbeitszeit ${durationText(work)}</span><span>UP ${durationText(up)}</span><span>Pause/Mittag ${durationText(breaks)}</span><span>${timeEditorSegments.length} Abschnitt(e)</span></div>${last?`<label style="display:flex;align-items:center;gap:10px;margin:10px 0 2px;padding:10px 12px;border:1px solid ${continues?'#9bcba8':'#ddd6c8'};border-radius:10px;background:${continues?'#edf8ef':'#faf8f3'};cursor:pointer;font-weight:800"><input type="checkbox" ${continues?'checked':''} onchange="setTimeEditorContinues(this.checked)"><span>Arbeitet weiter</span><span class="small" style="font-weight:500">${continues?'Bis bleibt offen – Zeit läuft weiter.':'Haken setzen = letzten Abschnitt offen lassen.'}</span></label>`:''}`;
   timeEditorTable.querySelectorAll("input,select,button").forEach(control=>{control.disabled=timeEditorMonthClosed});
+}
+function setTimeEditorEarlyStart(checked){
+  const first=timeEditorSegments.find(row=>row.type==='work'||row.type==='up');
+  if(!first)return;
+  const actual=hmToMinutes(first.actualFrom);
+  if(checked&&hmToMinutes(first.from)>=420){
+    if(actual!==null&&actual<420)first.from=first.actualFrom;
+    else employeeActionNote.textContent='Bitte den tatsächlichen Beginn vor 07:00 Uhr unter „Von“ eintragen.';
+  }
+  if(!checked&&hmToMinutes(first.from)<420) first.from='07:00';
+  renderTimeEditor();
 }
 function commitTimeEditorTime(index,key,input){
   const raw=String(input.value||'').trim();
@@ -1271,6 +1288,7 @@ async function copyTimeEditorFromEmployee(){
     if(!(result.segments||[]).length){employeeActionNote.textContent=`Bei ${source?.name||sourceId} sind für diesen Tag keine Zeitabschnitte vorhanden.`;return}
     timeEditorSegments=(result.segments||[]).map((x,index)=>({...x,id:`copy_${Date.now()}_${index}`}));timeEditorJobGroups.clear();
     timeEditorCopiedFrom={employeeId:sourceId,employeeName:source?.name||sourceId};
+    document.getElementById('timeEditorEarlyStartConfirmed').checked=false;
     renderTimeEditor();
     const hint=document.getElementById('timeCopyHint');if(hint)hint.innerHTML=`<span class="time-copy-source">Von ${esc(source?.name||sourceId)} übernommen.</span> Bitte kontrollieren und anschließend speichern.`;
     employeeActionNote.textContent=`✓ Korrektur von ${source?.name||sourceId} übernommen – noch nicht gespeichert.`;
@@ -1280,10 +1298,11 @@ async function openEmployeeActionModal(employeeId){
   timeEditorSession++;
   const employee=masterEmployees.find(e=>String(e.id)===String(employeeId));selectedControlEmployeeId=String(employeeId);
   employeeActionTitle.textContent=`${employee?.name||employeeId} · Tagesbuchungen`;
-  timeEditorCopiedFrom=null;employeeActionInfo.innerHTML='Lädt Zeitabschnitte …';employeeActionNote.textContent='';employeeActionBackdrop.classList.add('open');
+  timeEditorCopiedFrom=null;document.getElementById('timeEditorEarlyStart').hidden=true;document.getElementById('timeEditorEarlyStartConfirmed').checked=false;employeeActionInfo.innerHTML='Lädt Zeitabschnitte …';employeeActionNote.textContent='';employeeActionBackdrop.classList.add('open');
   try{
     const date=selectedWorkDate();const result=await api(`/kristine/api/segments/${encodeURIComponent(employeeId)}/${encodeURIComponent(date)}`);
     timeEditorMonthClosed=Boolean(result.monthClosed);
+    document.getElementById('timeEditorEarlyStartConfirmed').checked=result.correction?.earlyStartConfirmed===true;
     timeEditorSegments=(result.segments||[]).map(x=>({...x}));timeEditorJobGroups.clear();
     const state=data.states?.[employeeId]||{mode:'idle'};
     employeeActionInfo.innerHTML=`<strong>Datum:</strong> ${esc(date)} · <strong>Status:</strong> ${esc(statusLabel(state.mode||'idle'))}<br><span class="small">${timeEditorMonthClosed?'Monat abgeschlossen – diese Kriszeit ist nur noch lesbar.':'Zeile anklicken, Zeiten oder Baustelle ändern und anschließend speichern.'}</span>`;
@@ -1312,6 +1331,12 @@ async function saveTimeEditor(){
     if(seg.type==='work'&&!seg.jobId&&!timeEditorMonthClosed){employeeActionNote.textContent='Bitte bei jedem Arbeitsabschnitt eine Baustelle wählen.';return}
     if(seg.type==='up'&&!seg.reason)seg.reason='Sonstiges';
   }
+  const earlyField=document.getElementById('timeEditorEarlyStartConfirmed');
+  const hasEarlyWork=timeEditorSegments.some(row=>(row.type==='work'||row.type==='up')&&hmToMinutes(row.from)<420);
+  if(hasEarlyWork&&!timeEditorCopiedFrom&&!earlyField.checked){
+    employeeActionNote.textContent='Vor 07:00 begonnen? Bitte mit dem Häkchen „Früher begonnen“ bestätigen.';
+    earlyField.focus();return;
+  }
   if(openIndexes.some(index=>index!==timeEditorSegments.length-1)){employeeActionNote.textContent='Nur der letzte Abschnitt darf offen sein.';return}
   const continues=openIndexes.length===1;
   if(continues){
@@ -1327,11 +1352,12 @@ async function saveTimeEditor(){
   employeeActionNote.textContent='Speichert …';
   const waitNotice=setTimeout(()=>{if(currentEditor()&&!saved)employeeActionNote.textContent='Die Speicherbestätigung dauert länger. Bitte nicht erneut speichern; die Anfrage läuft noch.'},8000);
   try{
-    const result=await api(`/kristine/api/segments/${encodeURIComponent(saveEmployeeId)}/${encodeURIComponent(date)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({employeeName:employee?.name||'',segments:timeEditorSegments,moveLinked:true,copiedFrom:timeEditorCopiedFrom})});
+    const result=await api(`/kristine/api/segments/${encodeURIComponent(saveEmployeeId)}/${encodeURIComponent(date)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({employeeName:employee?.name||'',segments:timeEditorSegments,moveLinked:true,copiedFrom:timeEditorCopiedFrom,earlyStartConfirmed:hasEarlyWork&&earlyField.checked&&!timeEditorCopiedFrom})});
     if(!result?.ok)throw Error(result?.error||'Keine gültige Speicherbestätigung erhalten.');
     saved=true;
     const savedNote=`✓ ${result.segments.length} Abschnitt(e) gespeichert${continues?` – ${employee?.name||'Mitarbeiter'} arbeitet weiter. Kein Tagesabschluss ausgelöst.`:''}${result.movedLinkedEntries?` – ${result.movedLinkedEntries} Foto-/Material-/Regieeintrag(e) mitverschoben.`:''}`;
     if(currentEditor()){
+      document.getElementById('timeEditorEarlyStartConfirmed').checked=result.correction?.earlyStartConfirmed===true;
       timeEditorSegments=(result.segments||[]).map(x=>({...x}));timeEditorJobGroups.clear();timeEditorCopiedFrom=null;renderTimeEditor();populateTimeCopyEmployees();
       employeeActionNote.textContent=savedNote;
     }

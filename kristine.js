@@ -3601,7 +3601,7 @@ const open = taskId
       if (closed && !projectScope) return res.status(409).json({ok:false,error:"Der Monat ist abgeschlossen. Änderungen sind nur noch in der Baustelle möglich."});
       const correctionReason = String(req.body?.reason || "").trim().slice(0, 160);
       const correctionNote = String(req.body?.note || "").trim().slice(0, 500);
-      const correctedBy = String(req.body?.correctedBy || "Bettina / Büro").trim().slice(0, 120);
+      const correctedBy = String(req.kristineActor?.name || req.body?.correctedBy || "Büro").trim().slice(0, 120);
       const copiedFromRaw = req.body?.copiedFrom && typeof req.body.copiedFrom === "object" ? req.body.copiedFrom : null;
       const copiedFrom = copiedFromRaw ? { employeeId: String(copiedFromRaw.employeeId || "").slice(0, 100), employeeName: String(copiedFromRaw.employeeName || "").trim().slice(0, 160) } : null;
       const moveLinked = true; // Zeitblock ist die Wahrheit: verknüpfte Einträge werden immer mitgeführt.
