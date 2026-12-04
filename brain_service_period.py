@@ -13,6 +13,9 @@ def local_now():
 
 def project_service_period(project_number, ww_rows, bootstrap, today=None):
     today = today or local_now().date().isoformat()
+    project_number = str(project_number or "").strip()
+    if not project_number:
+        bootstrap = {}
     days = set()
     def add(day):
         day = str(day or '')[:10]
