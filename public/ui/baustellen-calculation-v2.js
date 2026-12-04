@@ -230,6 +230,25 @@
     const netTotal=totalLine(/^Nettosumme\b/i),vatAmount=totalLine(/^(?:\d+(?:[.,]\d+)?\s*%\s*)?(?:USt|MwSt|Umsatzsteuer)\b/i),grossTotal=totalLine(/^Bruttosumme\b/i);
     const pricePair=line=>String(line||"").match(/\s(\d[\d.]*,\d{2})\s+(\(?\s*\d[\d.]*,\d{2}\s*\)?)\s*$/);
     const flatStart=/^(\d{1,4}(?:\.\d{1,4}){0,3}\.?)\s+(\d[\d.]*(?:,\d+)?)\s+(m²|m2|m³|m3|m|lfm|Std\.?|h|VE|Stk\.?|Stück|Stueck|PA|Psch\.?|Pausch\.?|pauschal|Monat(?:e)?|Tag(?:e)?|Woche(?:n)?|kg|l)\s+(.+)$/i;
+    const isAwardLv=/AUFTRAGS\s*-\s*LEISTUNGSVERZEICHNIS/i.test(whole) && /^Zwischensumme netto\b/im.test(whole);
+    const lvPosition=/^(\d+(?:\.\d+){2}[A-Z])\s+(?:Z\s+)?(.+?)\s+([\d.]+,\d{2})\s+(M1|M2|M3|ST|HR)$/i;
+    const lvPrice=/\bEP:\s*([\d. ]+,\d{2})\s+PP:\s*([\d. ]+,\d{2})\s*$/i;
+    const lvRows=[];
+    if(isAwardLv){
+      for(const [index,line] of lines.entries()){
+        const position=line.match(lvPosition);
+        if(!position)continue;
+        const price=lines[index+1]?.match(lvPrice);
+        if(!price)throw new Error("Einzelpreis oder Positionspreis fehlt bei "+position[1]+".");
+        const [,number,shortText,qty,unitCode]=position;
+        const unit=({M1:"m",M2:"m²",M3:"m³",ST:"Stk",HR:"h"})[unitCode.toUpperCase()];
+        const quantity=euroValue(qty),unitPrice=euroValue(price[1].replace(/ /g,"")),amount=euroValue(price[2].replace(/ /g,""));
+        const kind=/^Regiestunde/i.test(shortText)?"regie":classify("",shortText).kind;
+        lvRows.push({id:"pdf_"+number.replace(/\./g,"_"),number,shortText,description:shortText,quantity,unit,unitPrice,amount,plannedHours:kind==="regie"&&unit==="h"?quantity:0,kind,calcIncluded:true,employeeVisible:true,addToContract:false,source:"pdf"});
+      }
+      const subtotal=totalLine(/^Zwischensumme netto\b/i),total=lvRows.reduce((sum,row)=>sum+row.amount,0);
+      if(!lvRows.length||Math.abs(total-subtotal)>0.005)throw new Error("Die erkannten Positionen ergeben nicht die Netto-Zwischensumme des Werkvertrags.");
+    }
     let currentTitleNo="",currentTitle="",current=null;const positions=[];
     const finalize=()=>{
       if(!current)return;
@@ -244,7 +263,7 @@
       positions.push({id:`pdf_${orderNo?orderNo+"_":""}${current.number.replace(/[^A-Za-z0-9]/g,"_")}_${positions.length+1}`,number:current.number,titleNo:currentTitleNo,title:currentTitle,shortText,description,quantity,unit,unitPrice,amount,plannedHours,kind:cls.kind,suggestedKind:cls.suggestedKind,needsReview:cls.needsReview,alternative,calcIncluded:!alternative,employeeVisible:true,addToContract:false,source:"pdf"});
       current=null;
     };
-    for(const line of lines){
+    for(const line of isAwardLv?[]:lines){
       if(/^(Titelzusammenstellung\s*:?|Nettosumme\b|Bruttosumme\b)/i.test(line)){finalize();break}
       const title=line.match(/^Titel\s+(\d+)\s+(.+)$/i);if(title){finalize();currentTitleNo=title[1];currentTitle=title[2].replace(/\s+\d[\d.]*,\d{2}\s*$/," ").trim();continue}
       const flat=line.match(flatStart),nested=line.match(/^(\d{1,4}(?:\.\d{1,4}){1,3})\s+(.+)$/);
@@ -257,8 +276,9 @@
     if(!positions.length){
       const start=lines.findIndex(x=>/^Titelzusammenstellung/i.test(x));if(start>=0){for(const line of lines.slice(start+1)){if(/^Nettosumme/i.test(line))break;const m=line.match(/^(\d{1,2})\s+(.+?)\s+(\d[\d.]*,\d{2})$/);if(!m)continue;const cls=classify(m[2],m[2]);positions.push({id:`title_${m[1]}`,number:m[1],titleNo:m[1],title:m[2],shortText:cleanLead(m[2]),description:m[2],amount:euroValue(m[3]),plannedHours:0,kind:cls.kind,suggestedKind:cls.suggestedKind,needsReview:cls.needsReview||/gerüst|geruest/i.test(m[2]),employeeVisible:true,addToContract:false,source:"pdf-title"})}}
     }
+    if(isAwardLv)positions.push(...lvRows);
     const basename=String(file?.name||"").replace(/\.pdf$/i,"").replace(/^Auftragssteuerung\s*/i,"").trim();
-    return {...blankCalculation(currentJob),orderNo,projectNo,subject:currentJob?.name||basename,netTotal:netTotal||positions.filter(row=>row.calcIncluded!==false).reduce((sum,row)=>sum+num(row.amount),0),vatAmount,grossTotal,rawText:whole.slice(0,60000),positions,sourceDocument:calculation?.sourceDocument||null,billingRate:num(calculation?.billingRate||currentJob?.calculation?.billingRate),materialPercent:num(calculation?.materialPercent||currentJob?.materialPercent),legacyNachtragRegieAmount:num(calculation?.legacyNachtragRegieAmount||currentJob?.calculation?.legacyNachtragRegieAmount),parseVersion:2};
+    return {...blankCalculation(currentJob),orderNo,projectNo,subject:currentJob?.name||basename,netTotal:(isAwardLv&&(totalLine(/^Auftragssumme ermäßigt\b/i)||totalLine(/^Zwischensumme netto\b/i)))||netTotal||positions.filter(row=>row.calcIncluded!==false).reduce((sum,row)=>sum+num(row.amount),0),vatAmount,grossTotal,rawText:whole.slice(0,60000),positions,sourceDocument:calculation?.sourceDocument||null,billingRate:num(calculation?.billingRate||currentJob?.calculation?.billingRate),materialPercent:num(calculation?.materialPercent||currentJob?.materialPercent),legacyNachtragRegieAmount:num(calculation?.legacyNachtragRegieAmount||currentJob?.calculation?.legacyNachtragRegieAmount),parseVersion:2};
   }
 
   function loadPdfJs(){
