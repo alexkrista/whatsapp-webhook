@@ -30,7 +30,6 @@ async function createKriszeitMonthlyPdf(payload = {}) {
   const regular = await pdf.embedFont(StandardFonts.TimesRoman);
   const bold = await pdf.embedFont(StandardFonts.TimesRomanBold);
   const people = Array.isArray(payload.people) ? payload.people.slice(0, 250) : [];
-  const generated = new Date().toLocaleString("de-AT");
 
   for (const person of people) {
     let page = pdf.addPage(A4);
@@ -70,7 +69,7 @@ async function createKriszeitMonthlyPdf(payload = {}) {
     let weekly = { actual: 0, target: 0, balance: 0, vacation: 0, sick:0, holiday:0, work:0 };
     const drawWeek = label => {
       ensureSpace(22);
-      if(weekly.work>3000)page.drawRectangle({x:left,y:y-4,width:right-left,height:13,color:rgb(1,0.88,0.84)});
+      if (!person.monthClosed && weekly.work > 3000) page.drawRectangle({x:left,y:y-4,width:right-left,height:13,color:rgb(1,0.88,0.84)});
       rule(y + 6, 0.45);
       text(label, left, y, 6.7, bold);
       if (weekly.actual) text(hm(weekly.actual), 277, y, 6.7, bold);
@@ -89,7 +88,7 @@ async function createKriszeitMonthlyPdf(payload = {}) {
       const rowCount = Math.max(1, blocks.length);
       const firstBlock = blocks[0] || {};
       ensureSpace(18);
-      if(Number(day.workingMinutes||0)>600)page.drawRectangle({x:left,y:y-4,width:right-left,height:13,color:rgb(1,0.88,0.84)});
+      if (!person.monthClosed && Number(day.workingMinutes || 0) > 600) page.drawRectangle({x:left,y:y-4,width:right-left,height:13,color:rgb(1,0.88,0.84)});
       text(`${day.weekday || ""}   ${deDate(day.date)}`, left, y, 6.8);
       text(day.tp || "", 97, y, 6.6);
       if (firstBlock.from) text(firstBlock.from, 118, y, 6.7);
@@ -172,8 +171,6 @@ async function createKriszeitMonthlyPdf(payload = {}) {
 
     if (person.monthClosed) text("Abgeschlossen - Stunden gesperrt",left,105,8,bold);
     rule(32, 0.45);
-    text(`${generated} / kriszeit-monatsuebersicht`, left, 20, 6.5, regular, grey);
-    text(`- ${pdf.getPageCount()} -`, 289, 20, 6.5, regular, grey);
     text("KRISZEIT", right - 43, 20, 6.5, regular, grey);
 
     if (Number(totals.zaOldMinutes || 0) > 0) {
@@ -188,7 +185,7 @@ async function createKriszeitMonthlyPdf(payload = {}) {
         zText(deDate(day.date),44,zy);zText(day.weekday||"",112,zy);zText(hm(day.actualMinutes),155,zy);zText(hm(day.payrollMinutes),235,zy);zText(hm(day.zaOldMinutes),320,zy,8,bold);zText(day.weekday==="So"?"Sonntag bis 0":day.weekday==="Sa"?"Samstag min. 1:00":person.isBuak?(day.weekday==="Fr"?"BUAK min. 3:02":"BUAK min. 9:02"):"Standard min. 6:02",395,zy);zRule(zy-4,.25);zy-=16;
       }
       zy-=5;zRule(zy+8,.55);zText("Summe",44,zy,8.5,bold);zText(hm(totals.actualMinutes),155,zy,8.5,bold);zText(hm(totals.payrollMinutes),235,zy,8.5,bold);zText(hm(totals.zaOldMinutes),320,zy,8.5,bold);zRule(zy-4,.7);
-      zText("Hauptblatt + ZA alt = echte Gesamtzeit",190,105,9,bold);zRule(32,.45);zText(`${generated} / kriszeit-za-alt`,left,20,6.5,regular,grey);zText(`- ${pdf.getPageCount()} -`,289,20,6.5,regular,grey);zText("KRISZEIT",right-43,20,6.5,regular,grey);
+      zText("Hauptblatt + ZA alt = echte Gesamtzeit",190,105,9,bold);zRule(32,.45);zText("KRISZEIT",right-43,20,6.5,regular,grey);
     }
   }
 
