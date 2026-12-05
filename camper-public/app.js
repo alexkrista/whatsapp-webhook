@@ -28,6 +28,27 @@
  function supplierSuggestions(){
   return '<datalist id="receipt-suppliers">'+supplierNames().map(s=>'<option value="'+esc(s)+'"></option>').join('')+'</datalist>';
  }
+ function receiptSupplierField(name){
+  return `<div data-receipt-supplier-field><label>Lieferant (optional)<input name="${name}" maxlength="160" list="receipt-suppliers" placeholder="Auswählen oder neuen Namen eingeben"></label><button type="button" data-create-receipt-supplier>Lieferant anlegen</button></div>`;
+ }
+ async function createReceiptSupplier(button){
+  if(busy)return;
+  const field=button.closest('[data-receipt-supplier-field]').querySelector('input');
+  const name=field.value.trim();
+  if(!name){field.focus();message('Bitte zuerst den Namen des Lieferanten eingeben.',true);return;}
+  const existing=supplierNames().find(s=>supplierKey(s)===supplierKey(name));
+  if(existing){field.value=existing;message('Lieferant bereits vorhanden und ausgewählt.');return;}
+  const form=button.form,submit=form.querySelector('button[type="submit"]');
+  busy=true;
+  button.disabled=submit.disabled=true;
+  try{
+   state=await api('suppliers',{method:'POST',body:{name}});
+   const list=form.querySelector('#receipt-suppliers');
+   if(list)list.replaceWith(document.createRange().createContextualFragment(supplierSuggestions()));
+   if(field.value.trim()===name)field.value=supplierNames().find(s=>supplierKey(s)===supplierKey(name))||name;
+   if(button.isConnected&&$('#editor').open)message('Lieferant angelegt. Den Beleg kannst du jetzt speichern.');
+  }finally{busy=false;button.disabled=submit.disabled=false;}
+ }
  function showSupplierForm(kind,html,extra={}){
   editing={kind,...extra};
   $('#edit-form').innerHTML=html;
@@ -603,7 +624,7 @@
   $('#edit-form').innerHTML=`<h2>Mail als PDF-Beleg ablegen</h2><p>${esc(mail.subject)}</p>
     <label>Belegart<select name="category" required><option value="">Bitte auswählen</option><option value="vorkasse">Auftrag / Vorkasse</option><option value="rechnung">Rechnung / Schlussrechnung</option></select></label>
     <label>Camper<select name="vehicle" required><option value="">Camper wählen</option>${receiptVehicleOptions(vehicle)}</select></label>
-    <label>Lieferant (optional)<input name="supplier" maxlength="160" list="receipt-suppliers"></label>${supplierSuggestions()}
+    ${receiptSupplierField("supplier")}${supplierSuggestions()}
     <div class="actions"><button type="submit" class="primary">Beleg speichern</button><button type="button" data-close>Abbrechen</button></div>`;
   $('#editor').showModal();message('');
  }
@@ -636,7 +657,7 @@
      <label>Rechnung oder Vorkasse?<select name="receiptCategory" required>
       <option value="">Bitte auswählen</option><option value="rechnung">Rechnung / Schlussrechnung</option><option value="vorkasse">Auftrag / Vorkasse</option></select></label>
      <label>Camper<select name="receiptVehicle" required><option value="">Camper wählen</option>${receiptVehicleOptions(vehicle)}</select></label>
-     <label>Lieferant (optional)<input name="receiptSupplier" maxlength="160" list="receipt-suppliers"></label>`;
+     ${receiptSupplierField("receiptSupplier")}`;
     const category=group.querySelector('[name="receiptCategory"]'),assignedVehicle=group.querySelector('[name="receiptVehicle"]');
     category.value=hint===expected?hint:'';
     assignments.set(file,{category,vehicle:assignedVehicle,supplier:group.querySelector('[name="receiptSupplier"]')});
@@ -671,7 +692,9 @@ html+=field('person',kind==='mails'?'Absender':'Person / Zuständigkeit',row?.pe
  async function load(){state=await api('state');if(actor.admin)users=await api('users');render();if(page==='Mails')await loadMailbox();}
  $('#login-form').onsubmit=async e=>{e.preventDefault();try{await api('login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});await boot();message('');}catch(err){message(err.message,true);}};
  $('#vehicle').onchange=e=>{vehicle=e.target.value;render();};
- document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.hasAttribute('data-supplier-manager')){
+ document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.hasAttribute('data-create-receipt-supplier')){
+  await createReceiptSupplier(b);
+ }else if(b.hasAttribute('data-supplier-manager')){
   if(!busy)supplierManager();
  }else if(b.hasAttribute('data-assign-open')){
   supplierBatch(rows('files').filter(f=>payableFile(f)&&!assignedSupplier(f)), '', true);
