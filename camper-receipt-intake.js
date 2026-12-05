@@ -35,7 +35,7 @@ function registerReceiptIntake(router,{express,wrap,store,dir,mailbox,assignment
   const find=(s,id)=>s.files.find(f=>f.id===id&&receiptCategory(f.category));
 
   async function save({bytes,name,source={},req,fields,replace}) {
-    if(!replace && (!receiptCategory(fields.category)||!['egon','elio'].includes(fields.vehicle))) {
+    if(!replace && (!receiptCategory(fields.category)||!['egon','elio','both'].includes(fields.vehicle))) {
       throw Error('Bitte Belegart und Camper auswählen.');
     }
     const id=randomUUID(),disk=id+'.pdf',target=path.join(folder,disk);
