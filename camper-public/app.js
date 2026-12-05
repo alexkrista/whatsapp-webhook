@@ -12,6 +12,8 @@
  const safeLink=value=>{try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}};
  const deepLink=(kind,id)=>location.origin+'/camper/#'+kind+'/'+encodeURIComponent(id);
  const wa=(r,kind)=>'<a class="share-link" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(labels[r.vehicle]+' · Bitte um Rückmeldung: '+r.title+(r.date?' · bis '+r.date:'')+'\n'+deepLink(kind,r.id))+'">Über WhatsApp teilen ↗</a>';
+ const receiptVehicles=['egon','elio','both'];
+ const sharedReceiptLabel='Egon und Elio · 50/50';
  const payableFile=f=>['rechnung','vorkasse'].includes(f.category);
  const linkedFiles=id=>state.files.filter(f=>f.purchaseId===id).map(file).join('');
  function ideaCard(r){const f=state.files.find(f=>f.id===r.fileId),url=safeLink(r.url),img=f?.type.startsWith('image/')?'/camper/api/files/'+f.id:safeLink(r.imageUrl);return '<article class="panel idea-card">'+(f?.storage==='onedrive'||f?.previewDisk?cloudPreview(f):f?.type.startsWith('video/')?'<video class="idea-image" controls preload="metadata" src="/camper/api/files/'+f.id+'"></video>':img?'<img class="idea-image" loading="lazy" referrerpolicy="no-referrer" src="'+esc(img)+'" alt="">':'<div class="idea-placeholder">💡 Inspiration</div>')+'<h3>'+esc(r.title)+'</h3>'+tags(r)+'<p>'+esc(r.topic)+'</p><p>'+esc(r.notes)+'</p><div class="actions">'+(url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">Original-Link öffnen ↗</a>':'')+(f?'<a href="/camper/api/files/'+f.id+'?download=1">Original herunterladen</a><button data-preview-add="'+f.id+'">Vorschaubild hinzufügen</button>':'')+'<button data-edit="ideas" data-id="'+r.id+'">Bearbeiten</button><button data-from-idea="'+r.id+'" data-target="tasks">Aufgabe / Entscheidung</button><button data-from-idea="'+r.id+'" data-target="purchases">Anfrage erstellen</button>'+wa(r,'ideas')+'</div></article>';}
@@ -83,7 +85,7 @@
    const src='/camper/api/files/'+encodeURIComponent(f.id)+'/'+endpoint+'?v='+encodeURIComponent(f.version||1);
    return `<article class="panel invoice-card"><button type="button" class="invoice-open" data-view="${esc(f.id)}" aria-label="${esc(f.name)} öffnen">
     <span class="invoice-preview"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""><span hidden>Beleg öffnen</span></span>
-    <strong>${esc(f.name)}</strong></button><select class="receipt-vehicle" data-receipt-vehicle="${esc(f.id)}" aria-label="Camper für ${esc(f.name)}"><option value="" disabled ${['egon','elio'].includes(f.vehicle)?'':'selected'}>Camper wählen</option>${options(['egon','elio'],f.vehicle)}</select> <button type="button" class="pill receipt-category" data-organize-file="${esc(f.id)}" title="Ablage ändern" aria-label="Ablage ändern: ${f.category==='vorkasse'?'Vorkasse':'Rechnung'}">${f.category==='vorkasse'?'Vorkasse':'Rechnung'}</button>
+    <strong>${esc(f.name)}</strong></button><select class="receipt-vehicle" data-receipt-vehicle="${esc(f.id)}" aria-label="Camper für ${esc(f.name)}"><option value="" disabled ${receiptVehicles.includes(f.vehicle)?'':'selected'}>Camper wählen</option>${receiptVehicleOptions(f.vehicle)}</select> <button type="button" class="pill receipt-category" data-organize-file="${esc(f.id)}" title="Ablage ändern" aria-label="Ablage ändern: ${f.category==='vorkasse'?'Vorkasse':'Rechnung'}">${f.category==='vorkasse'?'Vorkasse':'Rechnung'}</button>
     ${p?'<p class="muted">'+esc([p.supplier,p.title].filter(Boolean).join(' · '))+'</p>':''}
     ${due&&bank?`<p>${due.ambiguous?'Zahlung noch zuzuordnen':due.due?'Zu zahlen '+money(due.due/100):'Bezahlt'}</p>`:''}
     <div class="actions"><button type="button" data-invoice-terms="${esc(f.id)}">Zahlungsdaten</button>
@@ -122,10 +124,9 @@
    prompt=new Option('Camper wählen','');
    select.prepend(prompt);
   }
-  current.disabled=current.hidden=receipt;
+  current.textContent=receipt?sharedReceiptLabel:labels.both;
   prompt.disabled=prompt.hidden=!receipt;
   select.required=receipt;
-  if(receipt&&select.value==='both')select.value='';
   if(!receipt&&!select.value)select.value='both';
  }
  function organizeFile(row,attachment){editing={kind:attachment?'import-attachment':'file',row,attachment};$('#edit-form').innerHTML='<h2>'+ (attachment?'Mail-Anhang ablegen':'Datei verschieben')+'</h2><p>'+esc(row.name)+'</p><label>Ablage<select name="category">'+Object.entries(categoryLabels).filter(([k])=>!['mail','idee'].includes(k)).map(([k,v])=>'<option value="'+k+'" '+(row.category===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>Camper<select name="vehicle">'+options(['both','egon','elio'],row.vehicle||(vehicle==='all'?'both':vehicle))+'</select></label><label>Zu Einkaufsvorgang (optional)<select name="purchaseId"><option value="">Kein Vorgang</option>'+state.purchases.map(p=>'<option value="'+p.id+'" '+(row.purchaseId===p.id?'selected':'')+'>'+esc(p.title)+' · '+esc(labels[p.vehicle])+'</option>').join('')+'</select></label><p class="muted">'+(attachment?'Der Anhang wird in der Camperwerkstatt gespeichert. Das Original bleibt in der Mail.':'Die Datei erhält die gewählte Ablage; der Inhalt bleibt erhalten.')+'</p><div class="actions"><button type="submit" class="primary">Ablegen</button><button type="button" data-close>Abbrechen</button></div>';restrictReceiptVehicle($('#edit-form'));if(!$('#editor').open)$('#editor').showModal();}
@@ -592,13 +593,16 @@
  function openCompose(reply){if($('#viewer').open)$('#viewer').close();editing={kind:'send',replyId:reply?.id||'',requestId:crypto.randomUUID()};const to=reply?(reply.replyTo.length?reply.replyTo:[reply.from]).map(p=>p.email).join(', '):'';$('#edit-form').innerHTML=`<h2>${reply?'Antworten':'Neue Mail'}</h2><p>Absender: <strong>man@krista.at</strong></p><label>An (mehrere mit Komma)<input name="to" type="text" value="${esc(to)}" ${reply?'readonly':'required'}></label>${reply?'':'<label>CC<input name="cc" type="text"></label>'}<label>Betreff<input name="subject" required maxlength="300" value="${reply?esc(/^re:/i.test(reply.subject)?reply.subject:'Re: '+reply.subject):''}" ${reply?'readonly':''}></label><label>Nachricht<textarea name="text" required style="min-height:180px"></textarea></label><label>Anhänge vom Gerät (zusammen max. 2 MB)<input type="file" name="sendFiles" multiple></label><label>Projektdateien anhängen<select name="projectFiles" multiple>${state.files.filter(f=>f.storage!=='onedrive').map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label><div class="actions"><button class="primary" type="submit">Von man@krista.at senden</button><button type="button" data-close>Abbrechen</button></div>`;$('#editor').showModal();}
  async function sendComposer(form,b){const files=Array.from(form.elements.sendFiles.files);if(files.reduce((n,f)=>n+f.size,0)>2*1024*1024)throw Error('Anhänge zusammen maximal 2 MB.');const attachments=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Anhang konnte nicht gelesen werden.'));reader.onload=()=>resolve({name:file.name,contentBytes:String(reader.result).split(',')[1]});reader.readAsDataURL(file);})));await api('mailbox/send',{method:'POST',body:{to:b.to,cc:b.cc,subject:b.subject,text:b.text,replyId:editing.replyId,requestId:editing.requestId,attachments,projectFiles:Array.from(form.elements.projectFiles.selectedOptions).map(o=>o.value)}});$('#editor').close();mailFolder='sentitems';message('An Microsoft zum Versand übergeben.');await loadMailbox();}
  function options(vals,selected){return vals.map(v=>`<option value="${v}" ${v===selected?'selected':''}>${labels[v]||v}</option>`).join('');}
+ function receiptVehicleOptions(selected){
+  return receiptVehicles.map(value=>`<option value="${value}" ${value===selected?'selected':''}>${value==='both'?sharedReceiptLabel:labels[value]}</option>`).join('');
+ }
  function field(name,label,value='',type='text',required=false){return `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} ${type==='number'?'min="0.01" step="0.01"':''}></label>`;}
  function mailboxReceiptForm(mail){
   editing={kind:'mail-receipt',row:mail};
   $('#viewer').close();
   $('#edit-form').innerHTML=`<h2>Mail als PDF-Beleg ablegen</h2><p>${esc(mail.subject)}</p>
     <label>Belegart<select name="category" required><option value="">Bitte auswählen</option><option value="vorkasse">Auftrag / Vorkasse</option><option value="rechnung">Rechnung / Schlussrechnung</option></select></label>
-    <label>Camper<select name="vehicle" required><option value="">Camper wählen</option>${options(['egon','elio'],vehicle)}</select></label>
+    <label>Camper<select name="vehicle" required><option value="">Camper wählen</option>${receiptVehicleOptions(vehicle)}</select></label>
     <label>Lieferant (optional)<input name="supplier" maxlength="160" list="receipt-suppliers"></label>${supplierSuggestions()}
     <div class="actions"><button type="submit" class="primary">Beleg speichern</button><button type="button" data-close>Abbrechen</button></div>`;
   $('#editor').showModal();message('');
@@ -631,7 +635,7 @@
     group.innerHTML=`<legend>${esc(file.name)}</legend>
      <label>Rechnung oder Vorkasse?<select name="receiptCategory" required>
       <option value="">Bitte auswählen</option><option value="rechnung">Rechnung / Schlussrechnung</option><option value="vorkasse">Auftrag / Vorkasse</option></select></label>
-     <label>Camper<select name="receiptVehicle" required><option value="">Camper wählen</option>${options(['egon','elio'],vehicle)}</select></label>
+     <label>Camper<select name="receiptVehicle" required><option value="">Camper wählen</option>${receiptVehicleOptions(vehicle)}</select></label>
      <label>Lieferant (optional)<input name="receiptSupplier" maxlength="160" list="receipt-suppliers"></label>`;
     const category=group.querySelector('[name="receiptCategory"]'),assignedVehicle=group.querySelector('[name="receiptVehicle"]');
     category.value=hint===expected?hint:'';
@@ -768,7 +772,7 @@ pendingFiles=files.slice();
 let count=0,mailReceiptId='';
 while(pendingFiles.length){const file=pendingFiles[0],selection=editing.assignments?.get(file);
 const assignment=selection?{...b,category:selection.category.value,vehicle:selection.vehicle.value,supplier:selection.supplier.value.trim()}:b;
-if(['rechnung','vorkasse'].includes(assignment.category)&&!['egon','elio'].includes(assignment.vehicle))throw Error('Für diesen Beleg bitte Egon oder Elio auswählen.');
+if(['rechnung','vorkasse'].includes(assignment.category)&&!receiptVehicles.includes(assignment.vehicle))throw Error('Für diesen Beleg bitte eine Camper-Zuordnung auswählen.');
 message('Upload '+file.name+' …');
 const outlook=receiptUpload&&/\.msg$/i.test(file.name);
 if(outlook&&file.size>LOCAL_LIMIT)throw Error('Outlook-Mail für die PDF-Konvertierung bitte bis 10 MB wählen.');
@@ -801,7 +805,7 @@ if(files.length===1){
   try{
    state=await api('files/'+encodeURIComponent(f.id),{method:'PATCH',body:{version:f.version||1,vehicle:select.value,category:f.category,purchaseId:f.purchaseId||''}});
    render();message('Camper gespeichert.');
-  }catch(err){select.value=['egon','elio'].includes(f.vehicle)?f.vehicle:'';message(err.message,true);}
+  }catch(err){select.value=receiptVehicles.includes(f.vehicle)?f.vehicle:'';message(err.message,true);}
   finally{select.disabled=false;}
  });
  const fileDropSelector='#plan-drop, #idea-drop, #invoice-drop, #advance-drop';
