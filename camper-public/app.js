@@ -93,7 +93,7 @@
  function invoiceCollection(){
   const purchases=new Map(state.purchases.map(p=>[p.id,p]));
   const files=rows('files').filter(payableFile).slice().reverse();
-  const {invoiceDue}=camperFinance(state,bank,vehicle);
+  const {invoiceDue,linkedInvoices}=camperFinance(state,bank,vehicle);
   const groups=new Map();
   for(const f of files){
    const name=assignedSupplier(f),key=supplierKey(name);
@@ -102,13 +102,20 @@
   }
   function card(f){
    const p=purchases.get(f.purchaseId),due=invoiceDue.get(f.id),t=f.paymentTerms;
+   let stamp='';
+   if(f.category==='rechnung'){
+    const linked=linkedInvoices.has(f.id);
+    const paid=!due?.ambiguous&&(due?due.due===0:linked);
+    const label=paid?'Bezahlt':bank?(linked&&due?.due>0&&!due.ambiguous?'Teilweise bezahlt':'Offen'):'Status nicht verfügbar';
+    stamp=`<span class="invoice-stamp${paid?' invoice-stamp-paid':''}">${label}</span>`;
+   }
    const endpoint=f.storage==='onedrive'&&!f.previewDisk?'cloud-thumbnail':'preview';
    const src='/camper/api/files/'+encodeURIComponent(f.id)+'/'+endpoint+'?v='+encodeURIComponent(f.version||1);
    return `<article class="panel invoice-card"><button type="button" class="invoice-open" data-view="${esc(f.id)}" aria-label="${esc(f.name)} öffnen">
-    <span class="invoice-preview"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""><span hidden>Beleg öffnen</span></span>
+    <span class="invoice-preview"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""><span hidden>Beleg öffnen</span>${stamp}</span>
     <strong>${esc(f.name)}</strong></button><select class="receipt-vehicle" data-receipt-vehicle="${esc(f.id)}" aria-label="Camper für ${esc(f.name)}"><option value="" disabled ${receiptVehicles.includes(f.vehicle)?'':'selected'}>Camper wählen</option>${receiptVehicleOptions(f.vehicle)}</select> <button type="button" class="pill receipt-category" data-organize-file="${esc(f.id)}" title="Ablage ändern" aria-label="Ablage ändern: ${f.category==='vorkasse'?'Vorkasse':'Rechnung'}">${f.category==='vorkasse'?'Vorkasse':'Rechnung'}</button>
     ${p?'<p class="muted">'+esc([p.supplier,p.title].filter(Boolean).join(' · '))+'</p>':''}
-    ${due&&bank?`<p>${due.ambiguous?'Zahlung noch zuzuordnen':due.due?'Zu zahlen '+money(due.due/100):'Bezahlt'}</p>`:''}
+    ${due&&bank&&(due.ambiguous||due.due||f.category==='vorkasse')?`<p>${due.ambiguous?'Zahlung noch zuzuordnen':due.due?'Zu zahlen '+money(due.due/100):f.category==='vorkasse'?'Bezahlt':''}</p>`:''}
     <div class="actions"><button type="button" data-invoice-terms="${esc(f.id)}">Zahlungsdaten</button>
      ${!t?'<button type="button" data-read-payment="'+esc(f.id)+'">QR aus Beleg lesen</button>':''}
      ${t?.iban&&possibleAccountName(t.payee)&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div><div class="actions receipt-management">
