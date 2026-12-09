@@ -1,7 +1,8 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),fsp=require("node:fs/promises"),path=require("node:path"),os=require("node:os"),vm=require("node:vm"),{createRequire}=require("node:module");
 const D=require("../public/ui/baustellen-data"),B=require("../public/ui/regie-billing-state"),root=path.resolve(__dirname,"..");
-function job(jobId,target=100,actual=0){return {jobId,status:"Laufend",calculation:{contractAmount:target*85,calculatedHours:target,fixedCalculatedHours:target,laborAmount:target*85,actualHours:actual,orderHours:actual}}}
+const projectIdentity=projectNumber=>({projectNumber,projectIndex:Number(projectNumber),title:"Testobjekt"+projectNumber});
+function job(jobId,target=100,actual=0){return {jobId,name:"Testobjekt"+jobId,status:"Laufend",calculation:{contractAmount:target*85,calculatedHours:target,fixedCalculatedHours:target,laborAmount:target*85,actualHours:actual,orderHours:actual}}}
 function frontend(name,extra={}){
   const window={BaustellenHoursCore:require("../public/ui/baustellen-hours-core"),BaustellenData:D,KristaRegieBilling:B,addEventListener(){},dispatchEvent(){},...extra.window};
   const document={readyState:"loading",addEventListener(){},dispatchEvent(){},...extra.document};
@@ -142,9 +143,9 @@ for(const standalone of [false,true])test(`39-source load ${standalone?"S24177":
     const url=new URL(raw,"https://protokoll.krista.at"),body=init.body?JSON.parse(init.body):{};requests.push({path:url.pathname,body});
     if(url.hostname==="127.0.0.1"){
       const id=body.projectNumber,n=wwHours[id]||0;
-      if(url.pathname.endsWith("project-hours"))return response({ok:true,hours:{found:true,projectNumber:id,totalHours:n,rows:n?[{date:"2026-09-01",employeeName:"Max",hours:n}]:[],days:n?[{date:"2026-09-01",hours:n}]:[]}});
-      if(url.pathname.endsWith("project-regie-reports"))return response({ok:true,reports:Array.from({length:reportCounts[id]||0},(_,i)=>({source:"WW",sourceId:id+"-"+i,reportNumber:String(i+1),reportDate:"2026-09-01",totalHours:0}))});
-      if(url.pathname.endsWith("project-billing"))return response({ok:true,billing:{found:true,projectNumber:id,invoices:[],payments:[],runs:[],summary:{}}});
+      if(url.pathname.endsWith("project-hours"))return response({ok:true,hours:{found:true,projectNumber:id,projectIdentity:projectIdentity(id),totalHours:n,rows:n?[{date:"2026-09-01",employeeName:"Max",hours:n}]:[],days:n?[{date:"2026-09-01",hours:n}]:[]}});
+      if(url.pathname.endsWith("project-regie-reports"))return response({ok:true,projectIndex:Number(body.projectNumber),projectIdentity:projectIdentity(body.projectNumber),reports:Array.from({length:reportCounts[id]||0},(_,i)=>({source:"WW",sourceId:id+"-"+i,reportNumber:String(i+1),reportDate:"2026-09-01",totalHours:0}))});
+      if(url.pathname.endsWith("project-billing"))return response({ok:true,billing:{found:true,projectNumber:id,projectIdentity:projectIdentity(id),invoices:[],payments:[],runs:[],summary:{}}});
     }
     if(url.pathname==="/admin/api/jobs")return response({jobs,collections});
     if(url.pathname==="/kristine/api/bootstrap")return response({timeEvents:[],employees:[],states:{}});
@@ -205,8 +206,8 @@ test("collection loader reads all 39 document, regie and invoice sources without
     const url=new URL(raw,"https://protokoll.krista.at"),body=init.body?JSON.parse(init.body):{};calls.push({path:url.pathname,method:init.method||"GET",body});
     if(url.hostname==="127.0.0.1"){
       const id=body.projectNumber;
-      if(url.pathname.endsWith("project-regie-reports"))return response({ok:true,reports:[{sourceId:id,reportNumber:"1",reportDate:"2026-09-01",totalHours:2,source:"WW",materials:[{sourceId:id+"-material",name:"Farbe "+id,quantity:2,unit:"l",cost:30,purchaseCost:20}],materialCost:30}]});
-      return response({ok:true,billing:{found:true,projectNumber:id,invoices:[{id:Number(id),kind:id==="24177"?"SR":"TR",status:"issued",net:100}],payments:[],runs:[],summary:{}}});
+      if(url.pathname.endsWith("project-regie-reports"))return response({ok:true,projectIndex:Number(body.projectNumber),projectIdentity:projectIdentity(body.projectNumber),reports:[{sourceId:id,reportNumber:"1",reportDate:"2026-09-01",totalHours:2,source:"WW",materials:[{sourceId:id+"-material",name:"Farbe "+id,quantity:2,unit:"l",cost:30,purchaseCost:20}],materialCost:30}]});
+      return response({ok:true,billing:{found:true,projectNumber:id,projectIdentity:projectIdentity(id),invoices:[{id:Number(id),kind:id==="24177"?"SR":"TR",status:"issued",net:100}],payments:[],runs:[],summary:{}}});
     }
     const id=url.pathname.split("/")[4];
     if(url.pathname.includes("ww-cache"))return response({ok:true,syncedAt:"2026-09-13"});
@@ -245,13 +246,13 @@ test("failed WW sources keep stored reports and mark billing incomplete",async()
 });
 
 test("unreachable WW uses persisted hours and marks the stand as cached",async()=>{
-  const snapshot={syncedAt:"2026-09-12T10:00:00Z",data:{found:true,projectNumber:"24177",totalHours:25,rows:[],days:[]}};
+  const snapshot={syncedAt:"2026-09-12T10:00:00Z",data:{found:true,projectNumber:"24177",projectIdentity:projectIdentity("24177"),totalHours:25,rows:[],days:[]}};
   const context=frontend("public/ui/baustellen-sources.js",{fetch:async url=>{
     if(String(url).includes("ww-cache"))return {ok:true,json:async()=>({ok:true,snapshot})};
     if(String(url).includes("brain-permit"))return {ok:true,json:async()=>({ok:true,permit:"test-permit"})};
     throw new TypeError("Failed to fetch");
   }});
-  const result=await context.window.BaustellenSources.ww("hours",{jobId:"24177",projectNumber:"24177"});
+  const result=await context.window.BaustellenSources.ww("hours",{jobId:"24177",projectNumber:"24177",expectedName:"Testobjekt24177"});
   assert.equal(result.hours.totalHours,25);assert.equal(result.cached,true);assert.equal(result.syncedAt,snapshot.syncedAt);
 });
 
@@ -261,8 +262,8 @@ test("billing performance falls back to WinWorker recorded hours when live hours
   const context=frontend("public/ui/baustellen-sources.js",{window:{BaustellenLiveHours:{summarySingle:()=>({total:0}),sourceStatus:()=>({available:true})}},fetch:async(raw,init={})=>{
     const url=new URL(raw,"https://protokoll.krista.at"),body=init.body?JSON.parse(init.body):{};
     if(url.hostname==="127.0.0.1"){
-      if(url.pathname.endsWith("project-regie-reports"))return response({ok:true,reports:[{source:"WW",reportNumber:"1",reportDate:"2026-09-01",totalHours:392.6,totalNet:37003.09}]});
-      return response({ok:true,billing:{found:true,invoices:[],payments:[],runs:[],summary:{recordedHoursNet:478}}});
+      if(url.pathname.endsWith("project-regie-reports"))return response({ok:true,projectIndex:Number(body.projectNumber),projectIdentity:projectIdentity(body.projectNumber),reports:[{source:"WW",reportNumber:"1",reportDate:"2026-09-01",totalHours:392.6,totalNet:37003.09}]});
+      return response({ok:true,billing:{found:true,projectIdentity:projectIdentity(body.projectNumber),invoices:[],payments:[],runs:[],summary:{recordedHoursNet:478}}});
     }
     if(url.pathname.endsWith("/days"))return response({detailed:[]});
     if(url.pathname.endsWith("/documentation/regie-report-sync")){saved=body.reports;return response({ok:true,count:saved.length})}
