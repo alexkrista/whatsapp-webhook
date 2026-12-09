@@ -177,7 +177,7 @@ test("single-project access ignores unrelated project-number parameters and ungr
  const cookie=await f.login((await f.invite()).portalUrl),data=await(await f.request("/kundenportal/api/project?project=25018",{headers:{Cookie:cookie}})).json();assert.equal(data.projects.length,1);assert.equal(data.files.length,0);assert.equal(data.materials.length,0);
 });
 
-test("Bauherr, Architekt und Bauleitung erhalten getrennte persönliche Links mit eigenem Lesestatus",async t=>{
+test("Bauherr, Architekt und Bauleitung erhalten dauerhafte Links zur gemeinsamen Projektakte",async t=>{
  const f=await fixture(t),portal=f.metas["24177"].customerPortal;
  portal.recipients=[
   {id:"owner",role:"owner",roleLabel:"Bauherrschaft",name:"Egon Bauherr",phone:"+43664111",email:""},
@@ -187,8 +187,23 @@ test("Bauherr, Architekt und Bauleitung erhalten getrennte persönliche Links mi
  const pointResponse=await f.request("/admin/api/job/24177/customer-points",{method:"POST",headers:{"x-test-admin":"yes"},body:JSON.stringify({title:"Farbton abstimmen",text:"Bitte den Farbton gemeinsam bestätigen.",sendNow:true})});assert.equal(pointResponse.status,201);const sharedPoint=(await pointResponse.json()).point;
  const response=await f.request("/admin/api/job/24177/customer-portal/invitations/send",{method:"POST",headers:{"x-test-admin":"yes"},body:JSON.stringify({recipientIds:portal.selectedRecipientIds})});
  assert.equal(response.status,200);const data=await response.json();assert.equal(data.results.length,3);assert.equal(new Set(data.results.map(row=>row.portalUrl)).size,3);assert.equal(f.portalInvitations.length,3);assert(data.results.every(row=>row.sent));
- const architect=data.results.find(row=>row.recipient.id==="architect"),cookie=await f.login(architect.portalUrl),project=await(await f.request("/kundenportal/api/project",{headers:{Cookie:cookie}})).json();assert.equal(project.customerName,"Anna Architektur");assert.equal(project.recipient.role,"architect");assert(project.points.some(point=>point.id===sharedPoint.id));
- const statuses=f.access.listInvitations("24177"),read=statuses.find(row=>row.recipientId==="architect");assert(read.sentAt);assert(read.readAt);assert.equal(statuses.filter(row=>["owner","architect","siteManager"].includes(row.recipientId)).length,3);
+ const architect=data.results.find(row=>row.recipient.id==="architect");
+ const link=new URL(architect.portalUrl);
+ assert.equal(link.pathname,"/projektakte/anna-architektur");
+ assert.equal(link.hash,"");
+ assert.equal(architect.expiresAt,null);
+ const login=await f.request("/kundenportal/api/login",{method:"POST",body:JSON.stringify({loginName:architect.recipient.name,password:"24177"})});
+ assert.equal(login.status,200);
+ assert.equal((await login.json()).mustChangePassword,true);
+ const cookie=login.headers.get("set-cookie").split(";")[0],headers={Cookie:cookie};
+ assert.equal((await f.request("/kundenportal/api/project",{headers})).status,428);
+ const password="SicheresPortal9";
+ assert.equal((await f.request("/kundenportal/api/password",{method:"POST",headers,body:JSON.stringify({password,confirmation:password})})).status,200);
+ const project=await(await f.request("/kundenportal/api/project",{headers})).json();
+ assert.equal(project.mainJobId,"24177");
+ assert(project.points.some(point=>point.id===sharedPoint.id));
+ const activity=await(await f.request("/admin/api/customer-portal/activity",{headers:{"x-test-admin":"yes"}})).json();
+ assert(activity.items.some(row=>row.jobId==="24177"&&row.action==="Projektakte geöffnet"));
 });
 
 test("points keep titles and every office task transition while the customer is offline, including after restart and stale omission",async t=>{
