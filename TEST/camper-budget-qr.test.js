@@ -111,3 +111,30 @@ test('invoice upload terms and QR through authenticated HTTP, including partial 
   await fs.rm(root,{recursive:true,force:true});
  }
 });
+
+test('a later invoice on the same purchase inherits the paid advance without a second debit',()=>{
+ const s=state();
+ const advance={id:'proof',category:'vorkasse',purchaseId:'p',paymentTerms:invoiceTerms(data)};
+ const invoice={id:'invoice',category:'rechnung',purchaseId:'p',paymentTerms:invoiceTerms(data)};
+ s.purchases=[{id:'p',stage:'bestellung',vehicle:'both',title:'Ausbau'}];
+ s.files=[advance,invoice];
+ const row={amount:-1000,currency:'EUR',prepaymentId:advance.id,egonPercent:60,label:'Vorkasse'};
+ const bank={rows:[row]};
+ let f=camperFinance(s,bank);
+ assert.deepEqual(f.invoiceDue.get(invoice.id),{due:0,ambiguous:false,paidByAdvance:true});
+ assert.equal(f.invoiceDue.get(advance.id).due,0);
+ assert.equal(f.totals.advance,0);
+ assert.equal(f.totals.paid,100000);
+ assert.equal(camperFinance(s,bank,'egon').totals.paid,60000);
+
+ row.amount=-300;
+ f=camperFinance(s,bank);
+ assert.deepEqual(f.invoiceDue.get(invoice.id),{due:70000,ambiguous:false});
+ assert.equal(f.totals.paid,30000);
+
+ s.files.push({...invoice,id:'second'});
+ f=camperFinance(s,bank);
+ assert.equal(f.invoiceDue.get(invoice.id).ambiguous,true);
+ assert.equal(f.totals.advance,30000);
+ assert.equal(f.totals.paid,0);
+});
