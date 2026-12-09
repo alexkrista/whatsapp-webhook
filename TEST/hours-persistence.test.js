@@ -2,7 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),fsp=require("node:fs/promises"),path=require("node:path"),os=require("node:os"),vm=require("node:vm");
 const D=require("../public/ui/baustellen-data"),{collectionCatalog}=require("../sammelmappen"),{registerJobSourceCache}=require("../job-source-cache");
 const root=path.resolve(__dirname,"..");
-const job=(jobId,actual=0,target=0)=>({jobId,status:"Auftrag",calculation:{actualHours:actual,orderHours:actual,calculatedHours:target,fixedCalculatedHours:target}});
+const job=(jobId,actual=0,target=0)=>({jobId,name:"Testobjekt"+jobId,status:"Auftrag",calculation:{actualHours:actual,orderHours:actual,calculatedHours:target,fixedCalculatedHours:target}});
 async function server(t){
   const dataDir=await fsp.mkdtemp(path.join(os.tmpdir(),"hours-reopen-"));t.after(()=>fsp.rm(dataDir,{recursive:true,force:true}));
   const ids=["24177","26018","25047",...Array.from({length:36},(_,i)=>String(27000+i))];
@@ -29,7 +29,7 @@ function browser(db,hash,remote={}){
       if(remote.wait)await remote.wait;
       if(remote.fail)throw new TypeError("Office offline");
       const id=JSON.parse(init.body).projectNumber,n=({24177:300.71,26018:348.62,25047:616.14,25018:468}[id]||0)+(id==="24177"?(remote.extra||0):0);
-      return response({ok:true,hours:{projectNumber:id,found:true,totalHours:n,rows:n?[{date:"2026-09-01",employeeName:"Max",hours:n}]:[],days:n?[{date:"2026-09-01",hours:n}]:[]}});
+      return response({ok:true,hours:{projectNumber:id,projectIdentity:{projectNumber:id,projectIndex:Number(id),title:"Testobjekt"+id},found:true,totalHours:n,rows:n?[{date:"2026-09-01",employeeName:"Max",hours:n}]:[],days:n?[{date:"2026-09-01",hours:n}]:[]}});
     }
     if(url.pathname==="/admin/api/jobs")return response({jobs:db.jobs,collections:db.collections});
     if(url.pathname==="/kristine/api/bootstrap")return response({employees:[],timeEvents:[],states:{}});
