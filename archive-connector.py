@@ -20,7 +20,7 @@ import pymupdf
 import pyodbc
 from waitress import serve
 
-BRAIN_VERSION = "0.14.105"
+BRAIN_VERSION = "0.14.108"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("KRISTINE_INCOMING_MAX_MB", "40")) * 1024 * 1024

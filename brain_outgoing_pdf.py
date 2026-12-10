@@ -575,6 +575,7 @@ def render_invoice_pdf(invoice, settings, destination):
         story.append(t)
         story.append(Spacer(1, 1.5 * mm))
 
+    payment_footer = []
     if invoice.get("kind") not in {"ST", "GS"}:
         due_rows = []
         if _d(invoice.get("cash_discount_percent")):
@@ -647,7 +648,7 @@ def render_invoice_pdf(invoice, settings, destination):
                 ("BOX", (0, 0), (-1, -1), .45, colors.HexColor("#b8b8b8")),
                 ("INNERGRID", (0, 0), (-1, -1), .35, colors.HexColor("#d0d0d0")),
             ]))
-            story.append(KeepTogether([qr_block, Spacer(1, 1.5 * mm)]))
+            payment_footer.extend([qr_block, Spacer(1, 1.5 * mm)])
         elif not (invoice.get("invoice_number") or invoice.get("invoiceNumber")):
             story.append(Paragraph(
                 "Der Zahlungs-QR wird beim Abschließen automatisch mit der endgültigen Rechnungsnummer erstellt.",
@@ -656,10 +657,12 @@ def render_invoice_pdf(invoice, settings, destination):
             story.append(Spacer(1, 1.5 * mm))
 
     if invoice.get("tax_note"):
-        story.append(Paragraph(invoice.get("tax_note"), heading))
-        story.append(Spacer(1, 2 * mm))
+        payment_footer.append(Paragraph(invoice.get("tax_note"), heading))
+        payment_footer.append(Spacer(1, 2 * mm))
     if invoice.get("recipient_uid"):
-        story.append(Paragraph(f"Ihre UStIDNr.: {invoice.get('recipient_uid')}", base))
+        payment_footer.append(Paragraph(f"Ihre UStIDNr.: {invoice.get('recipient_uid')}", base))
+    if payment_footer:
+        story.append(KeepTogether(payment_footer))
     notes = str(invoice.get("notes") or "").strip()
     if notes.casefold() == "nach tagen sowie räumen/bauteilen gegliedert; alle werte sind bearbeitbar.":
         notes = ""

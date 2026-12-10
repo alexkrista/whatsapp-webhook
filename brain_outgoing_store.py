@@ -1222,8 +1222,6 @@ class OutgoingStore:
         if tax_mode not in TAX_MODES:
             raise ValueError("USt-Art ist ungültig.")
         recipient_uid = str(data.get("recipientUid") or "").strip().upper()
-        if TAX_MODES[tax_mode]["requires_uid"] and not recipient_uid:
-            raise ValueError("Für 0 % ist die UID des Leistungsempfängers Pflicht.")
         issue_date = _iso_date(data.get("issueDate") or date.today().isoformat(), required=True, label="Rechnungsdatum")
         due_date = _iso_date(data.get("dueDate"), required=True, label="Fälligkeitsdatum")
         service_from = _iso_date(data.get("serviceFrom"), required=True, label="Leistungsbeginn")
@@ -1241,6 +1239,9 @@ class OutgoingStore:
             run = con.execute("SELECT * FROM outgoing_runs WHERE id=?", (run_id,)).fetchone()
             if not run:
                 raise ValueError("Rechnungslauf nicht gefunden.")
+            recipient_uid = recipient_uid or str(run["customer_uid"] or "").strip().upper()
+            if TAX_MODES[tax_mode]["requires_uid"] and not recipient_uid:
+                raise ValueError("Für 0 % ist die UID des Leistungsempfängers Pflicht.")
             if run["status"] != "open":
                 raise ValueError("Dieser Rechnungslauf ist bereits abgeschlossen.")
             existing = None
@@ -1563,6 +1564,8 @@ class OutgoingStore:
         data["lines"] = [dict(x) for x in con.execute("SELECT * FROM outgoing_lines WHERE invoice_id=? ORDER BY line_no", (row["id"],))]
         run = con.execute("SELECT * FROM outgoing_runs WHERE id=?", (row["run_id"],)).fetchone()
         data["run"] = _row(run)
+        if row["status"] == "draft" and run and not data["recipient_uid"]:
+            data["recipient_uid"] = str(run["customer_uid"] or "").strip().upper()
         data["progressBilling"] = json.loads(data.pop("progress_billing_json", "{}") or "{}")
         if data["progressBilling"]:
             regie = sum((_d(line["net"]) for line in data["lines"] if line.get("billing_component") == "regie"), Decimal("0"))
@@ -2207,7 +2210,8 @@ class OutgoingStore:
             run = con.execute("SELECT * FROM outgoing_runs WHERE id=?", (row["run_id"],)).fetchone()
             if not run or (run["status"] != "open" and row["kind"] not in {"ST", "GS"}):
                 raise ValueError("Rechnungslauf ist nicht offen.")
-            if TAX_MODES[row["tax_mode"]]["requires_uid"] and not row["recipient_uid"]:
+            recipient_uid = str(row["recipient_uid"] or run["customer_uid"] or "").strip().upper()
+            if TAX_MODES[row["tax_mode"]]["requires_uid"] and not recipient_uid:
                 raise ValueError("UID des Leistungsempfängers fehlt.")
             previous = self._previous_invoices(con, row["run_id"], row["id"])
             progress = json.loads(row["progress_billing_json"] or "{}")
@@ -2261,9 +2265,10 @@ class OutgoingStore:
                 row["tax_mode"] == "AT20"
                 and str(run["customer_company"] or "").strip()
                 and abs(totals["incrementGross"]) > Decimal("10000")
-                and not row["recipient_uid"]
+                and not recipient_uid
             ):
                 raise ValueError("Bei einer B2B-Rechnung über 10.000 EUR ist die Kunden-UID Pflicht.")
+            con.execute("UPDATE outgoing_invoices SET recipient_uid=? WHERE id=?", (recipient_uid, row["id"]))
             existing_number = str(row["invoice_number"] or "")
             expected_prefix = date.fromisoformat(row["issue_date"]).strftime("%Y%m")
             invoice_number = existing_number if existing_number.startswith(expected_prefix) else self._next_number(
