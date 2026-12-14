@@ -30,7 +30,7 @@ def payment_events(ns, source, source_id):
     service=ns.get("bank_assignments")
     if service:
         with service.db() as c:
-            for r in c.execute("""SELECT l.id,l.paid,a.payload,a.created FROM bank_assignment_lines l
+            for r in c.execute("""SELECT l.id,l.paid,l.invoice_paid,l.invoice_currency,l.reason AS allocation_reason,a.payload,a.created FROM bank_assignment_lines l
                 JOIN bank_assignments a ON a.rid=l.rid WHERE l.source=? AND l.target=?
                 ORDER BY a.created,l.id""",(source,source_id)):
                 tx=json.loads(r["payload"])
@@ -38,7 +38,7 @@ def payment_events(ns, source, source_id):
                 if not day:continue
                 rows.append(dict(kind="payment",old_status="open",new_status="paid",changed_at=day,payment_date=day,
                     value_date=str(tx.get("valueDate") or "")[:10],
-                    reason="Bankzahlung / Einzug: "+format(Decimal(r["paid"])/100,".2f")+" "+str(tx.get("currency") or "EUR"),
+                    reason="Bankzahlung / Einzug: "+format(Decimal(r["paid"])/100,".2f")+" "+str(tx.get("currency") or "EUR") + ((" · Rechnungsausgleich: "+format(Decimal(r["invoice_paid"])/100,".2f")+" "+r["invoice_currency"]+" · "+r["allocation_reason"]) if r["invoice_paid"] is not None else ""),
                     changed_by="Bankabgleich",reference=str(tx.get("reference") or tx.get("endToEndId") or ""),
                     evidence_id="bank:"+str(r["id"])))
     return rows

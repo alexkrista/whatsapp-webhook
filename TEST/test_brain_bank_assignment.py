@@ -34,6 +34,25 @@ class AssignmentTests(unittest.TestCase):
 
     def tearDown(self): self.temp.cleanup()
 
+    def test_supplier_foreign_currency_keeps_bank_and_invoice_amounts_separate(self):
+        tx=dict(self.tx,rId='fx',amount='-175.00',creditDebitIndicator='DBIT',bankReference='FX')
+        self.s.observe([tx])
+        rows=[dict(source='KRISTINE',id='kristine:135',supplier='ZIS',invoiceNumber='26.1034',currency='CHF',amount=164.75,paymentStatus='open',invoiceDate='2026-12-01')]
+        line=dict(category='invoice',source='KRISTINE',target='kristine:135',amount='175.00',invoiceAmount='164.75',mode='partial',reason='CHF laut Zahlungsbeleg')
+        with patch('brain_finance_source_v2.FinanceStore.items',return_value=rows), patch('brain_finance_source_v2.FinanceStore.settle_pending_supplier_payment') as settle:
+            self.assertEqual(self.s.candidates(tx)[0]['currency'],'CHF')
+            for invalid in [dict(line,invoiceAmount='175'),dict(line,reason=''),dict(line,invoiceAmount='')]:
+                with self.assertRaises(ValueError):self.s.assign(dict(rid='fx',lines=[invalid]))
+            result=self.s.assign(dict(rid='fx',lines=[line]))
+            self.assertTrue(result['assigned'])
+            self.assertEqual(result['lines'][0]['paid'],'175.00')
+            self.assertEqual(result['lines'][0]['invoice_paid'],'164.75')
+            self.assertEqual(self.s.supplier_overlay(rows,True)[0]['paymentStatus'],'paid')
+            self.assertEqual(self.s.supplier_overlay(rows,True)[0]['bankPaid'],'164.75')
+            settle.assert_called_once_with('KRISTINE','kristine:135',164.75)
+            self.s.reopen(dict(rid='fx',confirmed=True,revision=result['revision']))
+            self.assertEqual(self.s.supplier_overlay(rows,True)[0]['amount'],164.75)
+
     def test_reopen_then_reassign_does_not_double_count_payment(self):
         first=self.s.assign(self.body())
         result=self.s.reopen(dict(rid='tx-1',confirmed=True,revision=first['revision']))
