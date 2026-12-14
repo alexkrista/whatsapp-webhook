@@ -78,6 +78,9 @@ class Assignments:
                     c.execute("ALTER TABLE bank_assignments ADD COLUMN frequency TEXT NOT NULL DEFAULT 'none'")
                 if 'schedule_json' not in columns:
                     c.execute("ALTER TABLE bank_assignments ADD COLUMN schedule_json TEXT NOT NULL DEFAULT '[]'")
+                line_columns={row['name'] for row in c.execute('PRAGMA table_info(bank_assignment_lines)')}
+                if 'invoice_paid' not in line_columns:c.execute('ALTER TABLE bank_assignment_lines ADD COLUMN invoice_paid INTEGER')
+                if 'invoice_currency' not in line_columns:c.execute("ALTER TABLE bank_assignment_lines ADD COLUMN invoice_currency TEXT NOT NULL DEFAULT ''")
                 c.commit()
                 self.ready = True
             yield c
@@ -140,8 +143,8 @@ class Assignments:
     def supplier_overlay(self, rows, include_resolved=False):
         with self.db() as c:
             totals = {(r['source'], r['target']): dict(r) for r in c.execute(
-                "SELECT source,target,SUM(paid) bank_paid,"
-                "SUM(paid+CASE WHEN mode IN ('discount','deduction') "
+                "SELECT source,target,SUM(COALESCE(invoice_paid,paid)) bank_paid,"
+                "SUM(COALESCE(invoice_paid,paid)+CASE WHEN mode IN ('discount','deduction') "
                 "AND decision IN ('accepted','approved') THEN difference ELSE 0 END) settled "
                 "FROM bank_assignment_lines WHERE source IN ('WinWorker','KRISTINE') GROUP BY source,target")}
         result = []
@@ -183,7 +186,7 @@ class Assignments:
         for x in rows:
             x['suggested'] = bool((x.get('number') and str(x['number']).casefold() in purpose) or
                                  (x.get('e2e') and x['e2e']==tx.get('endToEndId')))
-        return sorted([x for x in rows if x['currency']==tx['currency']], key=lambda x:(not x['suggested'],x['label']))
+        return sorted([x for x in rows if x['currency']==tx['currency'] or x['source'] in ('KRISTINE','WinWorker')], key=lambda x:(not x['suggested'],x['currency']!=tx['currency'],x['label']))
 
     def detail(self, rid):
         with self.db() as c:
@@ -198,6 +201,7 @@ class Assignments:
             for line in lines:
                 line['open'] = current.get((line['source'],line['target']),{}).get('open','0.00')
                 line['paid'] = amount(line['paid']); line['difference'] = amount(line['difference'])
+                if line['invoice_paid'] is not None:line['invoice_paid']=amount(line['invoice_paid'])
             frequency=str(a['frequency'] or ('monthly' if a['recurring'] else 'none'))
             try:schedule=json.loads(a['schedule_json'] or '[]')
             except Exception:schedule=[]
@@ -314,11 +318,18 @@ class Assignments:
                 if cat not in CATEGORIES or paid<=0: raise ValueError('Ungültige Zuordnung.')
                 source=str(x.get('source') or ''); target=str(x.get('target') or '')
                 reason=str(x.get('reason') or '').strip()[:1000]
-                difference=0; label=CATEGORIES[cat]
+                difference=0; label=CATEGORIES[cat]; invoice_paid=None; invoice_currency=''
                 if cat=='invoice':
                     item=pool.get((source,target))
                     if not item or (source,target) in seen: raise ValueError('Rechnung nicht mehr offen oder doppelt ausgewählt. Bitte die Maske neu öffnen.')
-                    seen.add((source,target)); difference=cents(item['open'])-paid; label=item['label']
+                    seen.add((source,target)); label=item['label']
+                    if item['currency']!=tx['currency']:
+                        if source not in ('KRISTINE','WinWorker'):raise ValueError('Fremdwährung nur für Lieferantenrechnungen verfügbar.')
+                        invoice_paid=cents(x.get('invoiceAmount'))
+                        invoice_currency=item['currency']
+                        if invoice_paid<=0 or not reason:raise ValueError('Bitte Betrag in Rechnungswährung und Wechselkurs-Begründung eingeben.')
+                        if mode!='partial':raise ValueError('Bei Fremdwährung bitte den tatsächlich ausgeglichenen Rechnungsbetrag eingeben.')
+                    difference=cents(item['open'])-(invoice_paid if invoice_paid is not None else paid)
                     if difference<0: raise ValueError('Der zugeordnete Betrag ist größer als der offene Rechnungsbetrag.')
                     if mode not in {'partial','discount','deduction'}: raise ValueError('Bitte die Differenz erläutern.')
                     if difference and mode=='discount' and not reason: reason='Skonto laut Rechnung'
@@ -333,7 +344,7 @@ class Assignments:
                     # bei Kundenrechnungen bleibt die bestehende Gutschrift-Pruefung.
                     decision='pending' if source=='OUTGOING' else 'accepted'
                 clean.append(dict(category=cat,source=source,target=target,label=label,paid=paid,difference=difference,
-                                  mode=mode,reason=reason,decision=decision))
+                                  mode=mode,reason=reason,decision=decision,invoice_paid=invoice_paid,invoice_currency=invoice_currency))
             schedule=RENOVATION_DATES if any(x['category']=='renovation_installment' for x in clean) else []
             if schedule:frequency='fixed'
             allocated=cents(previous.get('allocated','0.00'))
@@ -348,13 +359,13 @@ class Assignments:
                 for x in clean:
                     if x['category']=='invoice':
                         old=pool[(x['source'],x['target'])]; new=current.get((x['source'],x['target']))
-                        if not new or new['open']!=old['open']: raise ValueError('Der offene Betrag hat sich geändert. Bitte neu laden.')
+                        if not new or new['open']!=old['open'] or new['currency']!=old['currency']: raise ValueError('Der offene Betrag hat sich geändert. Bitte neu laden.')
                 c.execute('INSERT OR IGNORE INTO bank_assignments(rid,fingerprint,payload,note,recurring,created,frequency,schedule_json) VALUES(?,?,?,?,?,?,?,?)',
                     (rid,row['fingerprint'],row['payload'],str(body.get('note') or '')[:1000],int(frequency!='none'),now(),frequency,json.dumps(schedule)))
                 for x in clean:
                     next_id=c.execute('SELECT COALESCE(MAX(id),0)+1 FROM (SELECT id FROM bank_assignment_lines UNION ALL SELECT id FROM bank_assignment_line_history)').fetchone()[0]
-                    line_cursor=c.execute('INSERT INTO bank_assignment_lines(id,rid,category,source,target,label,paid,difference,mode,reason,decision) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                        (next_id,rid,x['category'],x['source'],x['target'],x['label'],x['paid'],x['difference'],x['mode'],x['reason'],x['decision']))
+                    line_cursor=c.execute('INSERT INTO bank_assignment_lines(id,rid,category,source,target,label,paid,difference,mode,reason,decision,invoice_paid,invoice_currency) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        (next_id,rid,x['category'],x['source'],x['target'],x['label'],x['paid'],x['difference'],x['mode'],x['reason'],x['decision'],x['invoice_paid'],x['invoice_currency']))
                     if x['source']=='OUTGOING':
                         invoice=c.execute('SELECT * FROM outgoing_invoices WHERE id=?',(int(x['target']),)).fetchone()
                         if not invoice or invoice['status']!='issued': raise ValueError('Rechnung nicht buchbar.')
@@ -373,7 +384,7 @@ class Assignments:
                 finance=FinanceStore(self.ns)
                 for line in clean:
                     if line['category']=='invoice' and line['source'] in {'WinWorker','KRISTINE'}:
-                        finance.settle_pending_supplier_payment(line['source'],line['target'],float(amount(line['paid'])))
+                        finance.settle_pending_supplier_payment(line['source'],line['target'],float(amount(line['invoice_paid'] if line['invoice_paid'] is not None else line['paid'])))
             except Exception as exc:
                 self.ns['app'].logger.warning('Teilzahlungsstand konnte nach Bankzuordnung nicht bestätigt werden: %s',exc)
             self.sync_tasks(rid)
