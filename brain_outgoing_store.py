@@ -338,6 +338,17 @@ class OutgoingStore:
             net TEXT NOT NULL,
             UNIQUE(invoice_id, line_no)
         );
+        CREATE TABLE IF NOT EXISTS outgoing_op_adjustments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            invoice_id INTEGER NOT NULL REFERENCES outgoing_invoices(id),
+            kind TEXT NOT NULL CHECK(kind IN ('skonto','deduction','rounding')),
+            gross TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            reversed_at TEXT,
+            reversal_reason TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_outgoing_op_adjustments_invoice ON outgoing_op_adjustments(invoice_id);
         CREATE TABLE IF NOT EXISTS outgoing_payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             run_id INTEGER NOT NULL REFERENCES outgoing_runs(id),
@@ -753,11 +764,56 @@ class OutgoingStore:
                 raise ValueError("Rechnungslauf nicht gefunden.")
             return self._run_public(con, row, detail=True)
 
-    def debtor_open_items(self, as_of=None):
+    def add_op_adjustment(self, invoice_id, data):
+        kind = str(data.get('kind') or '')
+        reason = str(data.get('reason') or '').strip()
+        gross = _money(data.get('gross'))
+        expected = _money(data.get('expectedOpen'))
+        if kind not in {'skonto','deduction','rounding'} or not reason or len(reason)>1000:
+            raise ValueError('Bitte Abzugsart und Begruendung angeben (max. 1000 Zeichen).')
+        if not gross.is_finite() or not expected.is_finite() or gross <= 0 or data.get('confirmed') is not True:
+            raise ValueError('Bitte positiven Betrag und Ausbuchung bestaetigen.')
+        with _LOCK, self.connect() as con:
+            con.execute('BEGIN IMMEDIATE')
+            item = next((x for x in self.debtor_open_items(connection=con) if x['invoiceId']==int(invoice_id)),None)
+            if not item or _money(item['openGross']) != expected or gross > expected:
+                raise ValueError('Offener Betrag hat sich geaendert. Bitte neu laden.')
+            stamp = _now()
+            cur = con.execute('INSERT INTO outgoing_op_adjustments(invoice_id,kind,gross,reason,created_at) VALUES(?,?,?,?,?)',(int(invoice_id),kind,str(gross),reason,stamp))
+            aid = cur.lastrowid
+            self._audit(con,'op_adjustment',aid,'create',{'invoiceId':int(invoice_id),'kind':kind,'gross':str(gross),'reason':reason,'previousOpen':str(expected)})
+            con.commit()
+            return {'id':aid,'remaining':_num(expected-gross)}
+
+    def list_op_adjustments(self):
+        with self.connect() as con:
+            return [dict(r) for r in con.execute("""SELECT a.*, i.invoice_number, i.currency, r.customer_name, r.customer_company
+                FROM outgoing_op_adjustments a JOIN outgoing_invoices i ON i.id=a.invoice_id
+                JOIN outgoing_runs r ON r.id=i.run_id ORDER BY a.id DESC""")]
+
+    def reverse_op_adjustment(self, adjustment_id, data):
+        reason=str(data.get('reason') or '').strip()
+        if not reason or len(reason)>1000 or data.get('confirmed') is not True:
+            raise ValueError('Bitte Stornogrund und Bestaetigung angeben.')
+        with _LOCK, self.connect() as con:
+            con.execute('BEGIN IMMEDIATE')
+            row=con.execute('SELECT * FROM outgoing_op_adjustments WHERE id=?',(int(adjustment_id),)).fetchone()
+            if not row or row['reversed_at']:
+                raise ValueError('Abzug nicht vorhanden oder bereits storniert.')
+            con.execute('UPDATE outgoing_op_adjustments SET reversed_at=?,reversal_reason=? WHERE id=?',(_now(),reason,int(adjustment_id)))
+            self._audit(con,'op_adjustment',int(adjustment_id),'reverse',{'reason':reason})
+            con.commit()
+            return {'id':int(adjustment_id)}
+
+    def debtor_open_items(self, as_of=None, connection=None):
         """Return customer open items; payments are allocated explicitly, then oldest first."""
         today = date.fromisoformat(_iso_date(as_of or date.today().isoformat(), required=True, label="Stichtag"))
+        from contextlib import nullcontext
         result = []
-        with self.connect() as con:
+        with (nullcontext(connection) if connection is not None else self.connect()) as con:
+            adjustments = {}
+            for adj in con.execute("SELECT invoice_id,gross FROM outgoing_op_adjustments WHERE reversed_at IS NULL"):
+                adjustments[adj['invoice_id']] = adjustments.get(adj['invoice_id'], Decimal('0')) + _money(adj['gross'])
             for run in con.execute("SELECT * FROM outgoing_runs ORDER BY customer_company,customer_name,id"):
                 invoices = list(con.execute(
                     "SELECT * FROM outgoing_invoices WHERE run_id=? AND status='issued' ORDER BY due_date,issue_date,id",
@@ -803,7 +859,8 @@ class OutgoingStore:
                     allocated = min(remaining, credit_pool)
                     credit_pool = _money(credit_pool - allocated)
                     paid = _money(assigned + allocated)
-                    open_gross = _money(charge - paid)
+                    deduction = min(_money(charge - paid), adjustments.get(inv['id'], Decimal('0')))
+                    open_gross = _money(charge - paid - deduction)
                     if open_gross <= 0:
                         continue
                     due = date.fromisoformat(inv["due_date"])
@@ -843,7 +900,7 @@ class OutgoingStore:
                         "runId": int(run["id"]), "invoiceId": int(inv["id"]),
                         "source": inv["source"], "invoiceNumber": inv["invoice_number"], "kind": inv["kind"],
                         "issueDate": inv["issue_date"], "dueDate": inv["due_date"], "currency": inv["currency"],
-                        "invoiceGross": _num(charge), "paidGross": _num(paid), "openGross": _num(open_gross),
+                        "invoiceGross": _num(charge), "paidGross": _num(paid), "adjustedGross": _num(deduction), "openGross": _num(open_gross),
                         "overdueDays": overdue_days, "isOverdue": overdue_days > 0,
                         "customerKey": str(run["customer_index"] or customer).strip(), "customer": customer,
                         "customerName": run["customer_name"], "customerCompany": run["customer_company"],
