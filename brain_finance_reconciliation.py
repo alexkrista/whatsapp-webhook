@@ -42,6 +42,21 @@ CATEGORIES = {
 }
 
 
+def _allocation_category(movement, item):
+    """The selected invoice type, not a generic split label, determines posting."""
+    category = str(item.get("category") or "").strip()
+    target = str(item.get("targetSource") or "").strip()
+    if target == "OUTGOING":
+        if movement["direction"] != "in" or not str(item.get("targetId") or "").strip():
+            raise ValueError("Ausgangsrechnungen nur mit Zahlungseingang zuordnen.")
+        if category not in {"supplier_payment", "customer_receipt"}:
+            raise ValueError("Falsche Buchungsart fuer Ausgangsrechnung.")
+        return "customer_receipt"
+    if category == "customer_receipt":
+        raise ValueError("Kundenzahlung benoetigt eine Ausgangsrechnung.")
+    return category
+
+
 def _local(tag):
     return str(tag or "").split("}", 1)[-1]
 
@@ -463,7 +478,9 @@ def install(ns):
         clean = []
         total = 0.0
         for index, item in enumerate(allocations or [], 1):
-            category = str((item or {}).get("category") or "").strip()
+            item = dict(item or {})
+            category = _allocation_category(movement, item)
+            item["category"] = category
             if category not in CATEGORIES:
                 raise ValueError("Ungueltige Buchungsart.")
             try:
