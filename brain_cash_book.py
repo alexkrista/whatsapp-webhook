@@ -99,6 +99,49 @@ class Book:
                 return dict(added=len(fresh),duplicates=dupes)
             except Exception:c.rollback();raise
             finally:c.close()
+    def outgoing_store(self):
+        store=self.ns['app'].extensions.get('kristine_outgoing_store')
+        if store is None:raise ValueError('Ausgangsrechnungen sind nicht verfügbar.')
+        return store
+    def outgoing_candidates(self,area,q=''):
+        if area!='live':raise ValueError('Ausgangsrechnungen sind nur im Echt-Kassenbuch verfügbar.')
+        q=str(q).strip().casefold()
+        return [r for r in self.outgoing_store().debtor_open_items()
+                if r['currency']=='EUR' and (not q or q in ' '.join(str(r.get(k,'')) for k in ('invoiceNumber','customer','projectNumber','openGross','invoiceGross')).casefold())][:100]
+    def link_outgoing(self,area,nr,invoice):
+        if area!='live':raise ValueError('Keine Echt-Rechnungen im Test zuordnen.')
+        from brain_outgoing_store import _LOCK as outgoing_lock
+        with LOCK,outgoing_lock:
+            c=self.db(area)
+            try:
+                c.execute('BEGIN IMMEDIATE')
+                movement=c.execute('SELECT * FROM offisy_cash WHERE nr=?',(nr,)).fetchone()
+                if not movement or movement['amount']<=0:raise ValueError('Positiver Kassaeingang erforderlich.')
+                existing=c.execute('SELECT * FROM offisy_links WHERE nr=?',(nr,)).fetchone()
+                if existing and (existing['invoice_id'] is not None or str(existing['note']).startswith('Kassa AR ')):
+                    raise ValueError('Bewegung ist bereits einer Rechnung zugeordnet.')
+                store=self.outgoing_store()
+                source_id='offisy-cash:'+str(nr)
+                with store.connect() as out:
+                    prior=out.execute("SELECT * FROM outgoing_payments WHERE source='CASH' AND source_id=?",(source_id,)).fetchone()
+                    inv=out.execute('SELECT * FROM outgoing_invoices WHERE id=?',(invoice,)).fetchone()
+                if not inv or inv['status']!='issued' or inv['currency']!='EUR':raise ValueError('Ausgangsrechnung nicht verfügbar.')
+                if prior:
+                    if prior['invoice_id']!=invoice or prior['reversed_at'] or cents(prior['gross'])!=movement['amount']:
+                        raise ValueError('Kassenzahlung bereits erfasst. Bitte bestehende Zuordnung prüfen.')
+                else:
+                    item=next((x for x in store.debtor_open_items() if x['invoiceId']==invoice),None)
+                    if not item or cents(item['openGross'])<movement['amount']:
+                        raise ValueError('Kassaeingang übersteigt den offenen Rechnungsbetrag.')
+                    gross=Decimal(movement['amount'])/100
+                    net=(gross/(1+Decimal(str(inv['vat_rate']))/100)).quantize(Decimal('.01'),rounding=__import__('decimal').ROUND_HALF_UP)
+                    store.add_payment(inv['run_id'],dict(invoiceId=invoice,paymentDate=movement['day'][:10],gross=str(gross),net=str(net),vat=str(gross-net),reference='Barzahlung Kasse Nr. '+str(nr),source='CASH',sourceId=source_id))
+                note='Kassa AR '+str(inv['invoice_number'])+' · Barzahlung'
+                if existing:c.execute('UPDATE offisy_links SET note=? WHERE nr=?',(note,nr))
+                else:c.execute('INSERT INTO offisy_links VALUES(?,NULL,NULL,?,?)',(nr,note,stamp()))
+                c.commit();return {}
+            except Exception:c.rollback();raise
+            finally:c.close()
     def manual_incoming(self,area,day,amount,usage,reference=""):
         usage=str(usage or "").strip()
         reference=str(reference or "").strip()
@@ -126,7 +169,7 @@ class Book:
 def install(ns):
     if ns.get('cash_book'):return
     app=ns['app'];book=Book(ns);ns['cash_book']=book;csrf=secrets.token_urlsafe(32);drafts={}
-    paths=[PREFIX+'/'+x for x in ('list','preview','import','manual-incoming','documents','attach','link','file','script','balance')]
+    paths=[PREFIX+'/'+x for x in ('list','preview','import','manual-incoming','documents','outgoing-documents','link-outgoing','attach','link','file','script','balance')]
     ns['MOBILE_ALLOWED_PATHS'].update(paths)
     @app.before_request
     def cash_book_guard():
@@ -195,6 +238,15 @@ def install(ns):
                 rows=c.execute('SELECT id,supplier_name,supplier_invoice_number,gross_amount,currency FROM incoming_invoices WHERE supplier_name LIKE ? OR supplier_invoice_number LIKE ? ORDER BY id DESC LIMIT 100',(q,q)).fetchall()
                 return dict(items=[dict(r) for r in rows])
             finally:c.close()
+        return safe(run)
+    @app.get(PREFIX+'/outgoing-documents')
+    def cash_outgoing_documents():
+        return safe(lambda:dict(items=book.outgoing_candidates(area(),request.args.get('q',''))))
+    @app.post(PREFIX+'/link-outgoing')
+    def cash_link_outgoing():
+        def run():
+            body=request.get_json() or {}
+            return book.link_outgoing(area(),int(body['nr']),int(body['invoice']))
         return safe(run)
     @app.post(PREFIX+'/attach')
     def cash_attach():
