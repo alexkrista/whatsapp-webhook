@@ -3,7 +3,7 @@
 const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
-const { identityKey, readLatestStockMap, stockForArticle } = require("./paint-stock-ledger");
+const { identityKey, sizeKey, baseKey, readLatestStockMap, stockForArticle } = require("./paint-stock-ledger");
 
 function registerPaintMixHistory(app, options = {}) {
   const dataDir = options.dataDir || process.env.DATA_DIR || "/var/data";
@@ -15,6 +15,7 @@ function registerPaintMixHistory(app, options = {}) {
   const movementsFile = path.join(root, "movements.jsonl");
   const correctionFile = path.join(root, "mix-resolution-corrections.jsonl");
   const historyFile = path.join(root, "mix-history.json");
+  const mappingsFile = path.join(root, "mix-article-mappings.json");
   const syncStateFile = path.join(root, "mix-history-sync.json");
   const tasksFile = path.join(kristineRoot, "tasks.json");
   const employeesFile = path.join(dataDir, "_system", "employees.json");
@@ -347,13 +348,23 @@ function registerPaintMixHistory(app, options = {}) {
 
     const articles = await readJson(articlesFile, []);
     const match = await findArticleForMix(row, articles);
-    if (!match.article) {
-      return { statusCode: 409, error: "Lagerartikel zur Mischung nicht eindeutig gefunden",
-        mix: { product: row.productName, base: row.baseName || row.baseCode, size: row.size },
-        matches: match.candidates.map(article => ({ id: article.id, product: article.product, base: article.baseName || article.baseCode, size: article.size, stockCode: article.stockCode })) };
+    const mixKey = identityKey({product:row.productName,baseCode:row.baseCode||row.baseName,size:row.size});
+    const complete = Boolean(norm(row.productName) && baseKey(row.baseCode||row.baseName) && sizeLiters(row.size)>0);
+    const eligible = articles.filter(a=>a && a.id && a.active!==false && sizeLiters(row.size)>0 && sizeLiters(a.size)===sizeLiters(row.size));
+    const mappings = await readJson(mappingsFile, {});
+    if (!mappings || Array.isArray(mappings) || typeof mappings!=="object") throw Error("Artikelzuordnungen sind besch?digt");
+    const learned = complete && mappings[mixKey];
+    const learnedArticle = learned && eligible.find(a=>a.id===learned.articleId && identityKey(a)===learned.articleIdentity);
+    const chosenId = clean(body?.articleId,220);
+    let article = chosenId ? eligible.find(a=>String(a.id)===chosenId) : (learnedArticle || (!learned && match.article));
+    if (!article) {
+      const stockMap = await readLatestStockMap(root);
+      const candidates = eligible.map(a=>({id:a.id,product:a.product,base:a.baseName||a.baseCode,size:a.size,stockCode:a.stockCode,stock:stockForArticle(a,stockMap).stock,exact:match.candidates.some(x=>x.id===a.id)})).sort((a,b)=>Number(b.exact)-Number(a.exact)||String(a.product).localeCompare(String(b.product),'de'));
+      return {statusCode:409,error:chosenId?"Artikel nicht verf?gbar oder falsche Gebindegr??e":"Lagerartikel bitte manuell ausw?hlen",needsArticle:true,canRemember:complete,
+        mix:{product:row.productName,base:row.baseName||row.baseCode,size:row.size},matches:candidates};
     }
-
-    const article = match.article;
+    if (chosenId && body?.confirmArticle!==true) return {statusCode:400,error:"Bitte Lagerartikel ausdr?cklich best?tigen"};
+    if (chosenId && body?.rememberArticle===true && !complete) return {statusCode:400,error:"Unvollst?ndige Mischdaten k?nnen nicht gelernt werden"};
     const stockMap = await readLatestStockMap(root);
     const resolvedStock = stockForArticle(article, stockMap);
     const quantity = Math.max(1, Math.round(Math.abs(Number(row.quantity || 1))));
@@ -374,6 +385,10 @@ function registerPaintMixHistory(app, options = {}) {
     };
     await appendJsonl(movementsFile, movement);
     await writeJson(articlesFile, articles);
+    if (chosenId && body?.rememberArticle===true) {
+      mappings[mixKey]={articleId:article.id,articleIdentity:identityKey(article),updatedAt:at,historyId:row.id,user:movement.user};
+      await writeJson(mappingsFile,mappings);
+    }
     await appendProjectMaterial(row, article, resolution, jobId, jobName, movement);
 
     row.component = movement.component; row.status = "resolved"; row.resolution = resolution; row.jobId = jobId; row.jobName = jobName;
