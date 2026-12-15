@@ -18,7 +18,7 @@
       headers: { "Content-Type":"application/json", ...(opt.headers || {}) },
     });
     const data = await response.json().catch(() => ({ ok:false, error:"Keine JSON-Antwort" }));
-    if (!response.ok || data.ok === false) throw new Error(data.error || ("HTTP " + response.status));
+    if (!response.ok || data.ok === false) { const error=new Error(data.error || ("HTTP " + response.status)); error.data=data; throw error; }
     return data;
   }
 
@@ -109,9 +109,29 @@
       document.dispatchEvent(new CustomEvent("kristine:paint-stock-changed", { detail:{ source:"mix-history" } }));
       await loadAll();
     } catch (error) {
-      alert(String(error?.message || error));
+      if (error?.data?.needsArticle && button?.closest(".mixhist-row")) showArticlePicker(id,resolution,extra,button,error.data);
+      else alert(String(error?.message || error));
       if (button) button.textContent = old;
     } finally { if (button) button.disabled = false; }
+  }
+
+  function showArticlePicker(id,resolution,extra,button,data) {
+    const row=button.closest(".mixhist-row"); if(!row)return;
+    row.querySelector(".mixhist-article-picker")?.remove();
+    const box=document.createElement("div");box.className="mixhist-article-picker";box.style.cssText="margin-top:12px;padding:12px;border:2px solid #c99a37;border-radius:10px;background:#fff9e8";
+    const title=document.createElement("strong");title.textContent="Lagerartikel ausw?hlen: "+[data.mix?.product,data.mix?.base,data.mix?.size].filter(Boolean).join(" ? ");
+    const note=document.createElement("p");note.textContent="Nur Artikel derselben Gebindegr??e. Bitte Produkt und Basis kontrollieren; erst nach Best?tigung wird Bestand abgezogen.";
+    const search=document.createElement("input");search.type="search";search.className="field";search.placeholder="Produkt, Basis oder Artikelnummer suchen";
+    const select=document.createElement("select");select.className="field";select.size=6;select.setAttribute("aria-label","Lagerartikel ausw?hlen");
+    const label=document.createElement("label"),remember=document.createElement("input");remember.type="checkbox";remember.checked=Boolean(data.canRemember);remember.disabled=!data.canRemember;label.append(remember,document.createTextNode(" Diese Kombination f?r zuk?nftige Mischungen merken"));
+    const save=document.createElement("button");save.className="btn primary";save.type="button";save.textContent="Artikel best?tigen und buchen";save.disabled=true;
+    const cancel=document.createElement("button");cancel.className="btn";cancel.type="button";cancel.textContent="Abbrechen";cancel.onclick=()=>box.remove();
+    const candidates=Array.isArray(data.matches)?data.matches:[];
+    function filter(){const previous=select.value,q=search.value.toLowerCase().trim();select.replaceChildren();for(const a of candidates){const text=[a.product,a.base,a.size,a.stockCode,"Bestand: "+a.stock].filter(Boolean).join(" ? ");if(!text.toLowerCase().includes(q))continue;const option=document.createElement("option");option.value=a.id;option.textContent=(a.exact?"Passend ? ":"")+text;select.appendChild(option)}select.value=previous;if(!select.value)select.selectedIndex=-1;save.disabled=!select.value}
+    search.oninput=filter;select.onchange=()=>{save.disabled=!select.value};filter();
+    if(!candidates.length)note.textContent="Kein aktiver Artikel derselben Gebindegr??e vorhanden. Bitte Lagerstamm pr?fen; kein Abzug gebucht.";
+    save.onclick=async()=>{if(!select.value)return;if(!confirm("Diesen Lagerartikel f?r die Mischung abbuchen?"))return;await resolve(id,resolution,{...extra,articleId:select.value,confirmArticle:true,rememberArticle:remember.checked},save)};
+    box.append(title,note,search,select,label,document.createElement("br"),save,cancel);row.appendChild(box);search.focus();
   }
 
   async function correct(id, resolution, extra={}, button=null) {
