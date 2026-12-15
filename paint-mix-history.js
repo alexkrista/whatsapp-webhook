@@ -3,7 +3,7 @@
 const fsp = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
-const { identityKey, sizeKey, baseKey, readLatestStockMap, stockForArticle } = require("./paint-stock-ledger");
+const { identityKey, baseKey, readLatestStockMap, stockForArticle } = require("./paint-stock-ledger");
 
 function registerPaintMixHistory(app, options = {}) {
   const dataDir = options.dataDir || process.env.DATA_DIR || "/var/data";
