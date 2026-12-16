@@ -3895,6 +3895,15 @@ const open = taskId
     }catch(e){res.status(500).json({ok:false,error:String(e?.message||e)})}
   });
 
+  app.put("/kristine/api/finance-decision", (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    if (!req.kristineActor?.permissions?.financeApproval) return res.status(403).json({ok:false,error:"Rechnungsfreigabe nicht erlaubt."});
+    try {
+      const task = require("./finance-single-decision").saveDecision(TASKS, req.body || {});
+      res.json({ok:true,task});
+    } catch (e) { res.status(e.status || 500).json({ok:false,error:String(e.message || e)}); }
+  });
+
   app.put("/kristine/api/tasks", async (req, res) => {
     if (!requireAdmin(req, res)) return;
     try {
