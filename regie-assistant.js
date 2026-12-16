@@ -808,6 +808,7 @@ function registerRegieAssistant(app, options) {
     res.sendFile(file);
   });
   app.get("/kristine/eingang", (req, res) => sendPage("regie-workbench.html", req, res));
+  require("./employee-delivery").registerEmployeeDelivery(app, {dataDir, requireAdmin, publicDir, normalizeMaterial});
 
   app.get("/kristine/api/regie/context", async (req, res) => {
     try {
