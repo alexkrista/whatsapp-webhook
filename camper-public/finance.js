@@ -35,6 +35,7 @@ function camperFinance(state, bank, vehicle = 'all') {
   const purchases = new Map(state.purchases.map(purchase => [purchase.id, purchase]));
   const lines = {budget: [], advance: [], paid: [], open: [], deposits: []};
   const invoiceDue = new Map();
+  const linkedInvoices = new Set();
   const cents = amount => Math.round(Number(amount || 0) * 100);
   const percent = who => who === 'egon' ? 100 : who === 'elio' ? 0 : 50;
 
@@ -114,7 +115,10 @@ function camperFinance(state, bank, vehicle = 'all') {
       const account=group(key);
       account.cash+=part.amountMinor;
       const billed=invoice||(proof?.category==='rechnung'?proof:null);
-      if(billed)account.direct.set(billed.id,(account.direct.get(billed.id)||0)+part.amountMinor);
+      if(billed){
+        account.direct.set(billed.id,(account.direct.get(billed.id)||0)+part.amountMinor);
+        linkedInvoices.add(billed.id);
+      }
     }
   }
 
@@ -152,7 +156,7 @@ function camperFinance(state, bank, vehicle = 'all') {
     {label: 'Abzüglich Vorauskassa', value: -advance},
     {label: 'Abzüglich Bezahlt', value: -paid}
   ];
-  return {lines, totals: {budget, advance, paid, open: budget - advance - paid, deposits: sum(lines.deposits)}, invoiceDue};
+  return {lines, totals: {budget, advance, paid, open: budget - advance - paid, deposits: sum(lines.deposits)}, invoiceDue, linkedInvoices};
 }
 function possibleAccountName(value) {
   return typeof value === 'string' && value.length >= 1 && value.length <= 70 && /\p{L}/u.test(value)

@@ -71,10 +71,12 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:18px 0}.check{dis
 .invoice-open{display:block;width:100%;padding:0;border:0;background:transparent;color:var(--ink);text-align:left}
 .invoice-open:hover{background:transparent}.invoice-open:hover strong{text-decoration:underline}
 .invoice-open strong{display:block;margin:9px 0 5px;overflow-wrap:anywhere}
-.invoice-preview{display:grid;place-items:center;height:148px;border:1px solid var(--line);border-radius:6px;background:#eef1ec;overflow:hidden}
+.invoice-preview{position:relative;display:grid;place-items:center;height:148px;border:1px solid var(--line);border-radius:6px;background:#eef1ec;overflow:hidden}
 .invoice-preview img{max-width:100%;max-height:138px;object-fit:contain;box-shadow:0 1px 4px #213d3228}
 .invoice-preview span{font-size:13px;color:var(--green)}
 .invoice-preview [hidden]{display:none}
+.invoice-preview .invoice-stamp{position:absolute;top:8px;right:8px;padding:3px 7px;border:1px solid currentColor;border-radius:4px;background:#fff2dc;color:#814500;font-size:12px;font-weight:750}
+.invoice-preview .invoice-stamp-paid{background:#e5f3e7;color:#235734}
 
 .metrics .budget-detail{text-align:left;background:transparent;border:0;padding:5px 0;color:var(--ink)}
 .metrics .budget-detail:hover strong{text-decoration:underline}
