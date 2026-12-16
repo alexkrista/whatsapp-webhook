@@ -80,7 +80,7 @@ function camperFinance(state, bank, vehicle = 'all') {
   }
   const groups = new Map(), advancePaid = new Map();
   function group(id) {
-    if (!groups.has(id)) groups.set(id, {cash: 0, invoices: [], direct: new Map()});
+    if (!groups.has(id)) groups.set(id, {cash: 0, invoices: [], advance: 0, direct: new Map()});
     return groups.get(id);
   }
   for (const purchase of purchases.values()) group('p:' + purchase.id);
@@ -102,8 +102,15 @@ function camperFinance(state, bank, vehicle = 'all') {
     const proof=files.get(row.prepaymentId);
     const parts=paymentInvoiceParts(row);
     const hasInvoice=parts.some(part=>files.get(part.fileId)?.category==='rechnung');
-    add(!hasInvoice && row.prepaymentId ? 'advance' : 'paid', label, value, Math.round(value * (row.egonPercent ?? 50) / 100));
-    if(!balancedInvoiceSplit(row))continue;
+    const validSplit = balancedInvoiceSplit(row);
+    const advance = !hasInvoice && Boolean(row.prepaymentId);
+    const advanceAccount = validSplit && advance && proof && proof.category !== 'rechnung'
+      ? group(groupKey(proof)) : null;
+    const invoice = advanceAccount?.invoices.length === 1 ? advanceAccount.invoices[0] : null;
+    const credited = invoice && (linkedOrders.get(invoice.id)?.size || 0) <= 1 && !reviewInvoices.has(invoice.id);
+    add(advance && !credited ? 'advance' : 'paid', label, value, Math.round(value * (row.egonPercent ?? 50) / 100));
+    if (!validSplit) continue;
+    if (credited) advanceAccount.advance += value;
     if(proof?.category==='vorkasse')advancePaid.set(proof.id,(advancePaid.get(proof.id)||0)+value);
     // Credit the cash to each order only for its own part of the payment.
     for(const part of parts.length?parts:[{fileId:'',amountMinor:value}]){
@@ -133,7 +140,11 @@ function camperFinance(state, bank, vehicle = 'all') {
       const single = account.invoices.length === 1;
       const paid = single ? settled : account.direct.get(invoice.id) || 0;
       const ambiguous = (!single && settled > directTotal) || linkedOrders.get(invoice.id)?.size > 1 || reviewInvoices.has(invoice.id);
-      invoiceDue.set(invoice.id, {due: Math.min(invoice.paymentTerms.payableMinor ?? total, Math.max(0, total - paid)), ambiguous});
+      invoiceDue.set(invoice.id, {
+        due: Math.min(invoice.paymentTerms.payableMinor ?? total, Math.max(0, total - paid)),
+        ambiguous,
+        ...(single && account.advance >= total ? {paidByAdvance: true} : {})
+      });
     }
   }
 

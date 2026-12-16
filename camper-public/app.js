@@ -108,7 +108,7 @@
     <span class="invoice-preview"><img loading="lazy" decoding="async" src="${esc(src)}" alt=""><span hidden>Beleg öffnen</span></span>
     <strong>${esc(f.name)}</strong></button><select class="receipt-vehicle" data-receipt-vehicle="${esc(f.id)}" aria-label="Camper für ${esc(f.name)}"><option value="" disabled ${receiptVehicles.includes(f.vehicle)?'':'selected'}>Camper wählen</option>${receiptVehicleOptions(f.vehicle)}</select> <button type="button" class="pill receipt-category" data-organize-file="${esc(f.id)}" title="Ablage ändern" aria-label="Ablage ändern: ${f.category==='vorkasse'?'Vorkasse':'Rechnung'}">${f.category==='vorkasse'?'Vorkasse':'Rechnung'}</button>
     ${p?'<p class="muted">'+esc([p.supplier,p.title].filter(Boolean).join(' · '))+'</p>':''}
-    ${due&&bank?`<p>${due.ambiguous?'Zahlung noch zuzuordnen':due.due?'Zu zahlen '+money(due.due/100):'Bezahlt'}</p>`:''}
+    ${due&&bank?`<p>${due.ambiguous?'Zahlung noch zuzuordnen':due.due?'Zu zahlen '+money(due.due/100):due.paidByAdvance?'Bezahlt · Vorkasse':'Bezahlt'}</p>`:''}
     <div class="actions"><button type="button" data-invoice-terms="${esc(f.id)}">Zahlungsdaten</button>
      ${!t?'<button type="button" data-read-payment="'+esc(f.id)+'">QR aus Beleg lesen</button>':''}
      ${t?.iban&&possibleAccountName(t.payee)&&t.reference&&bank&&due?.due>0&&!due.ambiguous?`<button type="button" data-payment-qr="${esc(f.id)}">Zahlungs-QR</button>`:''}</div><div class="actions receipt-management">
