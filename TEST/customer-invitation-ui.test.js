@@ -19,12 +19,11 @@ function page(responder){
 const nativeUrl="https://protokoll.krista.at/kundenportal#zugang="+"a".repeat(32)+"."+"b".repeat(43);
 const success=(url,init)=>init.method==="PUT"?{portal:JSON.parse(init.body),portalUrl:"https://protokoll.krista.at/kundenportal"}:{portalUrl:nativeUrl};
 
-test("WhatsApp saves the selected permissions before minting a personal link, without requiring email",async()=>{
+test("WhatsApp saves the selected permissions before sharing the permanent project link, without requiring email",async()=>{
   const p=page(success);await p.api.invite("whatsapp");
-  assert.equal(p.calls.length,2);assert.equal(p.calls[0].init.method,"PUT");assert.equal(p.calls[1].url.pathname,"/admin/api/job/24177/customer-portal/invitation");
+  assert.equal(p.calls.length,1);assert.equal(p.calls[0].init.method,"PUT");
   const settings=JSON.parse(p.calls[0].init.body);assert.equal(settings.customerEmail,"");assert.equal(settings.mode,"collection");assert.deepEqual(settings.includedJobIds,["26018"]);
-  assert.deepEqual(JSON.parse(p.calls[1].init.body),{preview:false});
-  const whatsapp=new URL(p.popups[0].url);assert.equal(whatsapp.hostname,"wa.me");assert.equal(whatsapp.pathname,"/436641234567");assert(whatsapp.searchParams.get("text").includes(nativeUrl));assert(!whatsapp.href.includes("test-admin-only"));assert.equal(p.popups[0].opener,null);
+  const whatsapp=new URL(p.popups[0].url);assert.equal(whatsapp.hostname,"wa.me");assert.equal(whatsapp.pathname,"/436641234567");assert(whatsapp.searchParams.get("text").includes("https://protokoll.krista.at/projektakte/testkunde"));assert(!whatsapp.href.includes("test-admin-only"));assert.equal(p.popups[0].opener,null);
 });
 test("a failed settings save closes the empty window and never creates or shares a link",async()=>{
   const p=page(()=>({ok:false,error:"Speichern fehlgeschlagen"}));await p.api.invite("whatsapp");assert.equal(p.calls.length,1);assert.equal(p.popups[0].closed,true);assert.equal(p.popups[0].url,undefined);assert.match(p.get("cpMessage").textContent,/fehlgeschlagen/);
