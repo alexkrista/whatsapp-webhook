@@ -206,7 +206,7 @@
   }
 
   function loadKristineFinanceApproval() {
-    if (isKristineMainPath()) loadScriptOnce("/public/ui/kristine-finance-approval.js?v=20261125-background", "data-krista-finance-approval");
+    if (isKristineMainPath()) loadScriptOnce("/public/ui/kristine-finance-approval.js?v=20261216-single-decision", "data-krista-finance-approval");
   }
 
   function loadKristineRegieApproval() {

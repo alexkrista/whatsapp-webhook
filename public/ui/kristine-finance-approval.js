@@ -117,7 +117,7 @@
     }
     const notice = document.createElement(error ? "button" : "div");
     notice.setAttribute("role", error ? "alert" : "status");
-    notice.style.cssText = "padding:.8rem 1rem;border-radius:.5rem;color:#fff;background:" + (error ? "#982e24" : "#294c34");
+    notice.style.cssText = "padding:.8rem 1rem;border-radius:.5rem;color:#fff;background:" + (error ? "#982e24" : text.includes("gespeichert.") ? "#294c34" : "#87620c");
     notice.textContent = text;
     if (error) { notice.type = "button"; notice.onclick = () => notice.remove(); }
     else setTimeout(() => notice.remove(), 5000);
@@ -127,7 +127,7 @@
   async function persistFinanceDecision(task, meta, { done }) {
     if (!window.KristaUser?.currentId()) throw new Error("LOGIN_REQUIRED");
     if (!window.KristaUser.can("financeApproval")) throw new Error("Rechnungsfreigaben sind nur für Alexander freigeschaltet.");
-    if (typeof persistTasks !== "function") throw new Error("Aufgaben-Speicherung ist noch nicht bereit.");
+    if (typeof api !== "function") throw new Error("Aufgaben-Speicherung ist noch nicht bereit.");
     const id = task.id;
     if (pendingDecisions.has(id)) return;
     pendingDecisions.add(id);
@@ -137,12 +137,11 @@
     const store = async () => {
       const task = getTask(id);
       if (!task || task.status === "done") throw new Error("Aufgabe wurde inzwischen geändert. Bitte neu laden.");
-      const previous = { reminder: task.reminder, status: task.status, completedAt: task.completedAt };
-      task.reminder = buildFinanceReminder(meta);
-      task.status = done ? "done" : "open";
-      task.completedAt = done ? new Date().toISOString() : null;
-      try { await persistTasks(); }
-      catch (error) { Object.assign(task, previous); throw error; }
+      const result = await api("/kristine/api/finance-decision", {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({taskId:id,expectedReminder:task.reminder,decision:meta.decision,mode:meta.mode,deduction:meta.deduction,reason:meta.reason})});
+      if (!result?.ok || !result.task) throw new Error("Freigabe nicht bestaetigt.");
+      Object.assign(getTask(id) || task,result.task);
+      if (typeof renderTasks === "function") renderTasks();
+      if (typeof renderControl === "function") renderControl();
     };
     const saved = decisionQueue.then(store);
     decisionQueue = saved.catch(() => {});
