@@ -102,7 +102,7 @@ app.use(express.json({ limit: "25mb", verify(req, res, buffer) {
 
 // ===================== Version =====================
 const APP_VERSION = "3.6.0";
-const APP_BUILD = "0032.11-contact-knowledge";
+const APP_BUILD = "0032.12-absence-conflict";
 const APP_STATUS = "Kontaktwissen, Stammdatensuche und Regie-Sollstunden aus angenommenen Angeboten";
 const APP_BUILD_DATE = "2026-09-18";
 

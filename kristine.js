@@ -1815,6 +1815,25 @@ const open = taskId
     return "";
   }
 
+
+  // Planning is a proposal, not proof of an absence. Retain the actual booking.
+  function vacationConflictFor(segments, planned, release) {
+    const work=segments.filter(r=>["work","up"].includes(r.type) && dayControlSegmentKind(r)==="work" && dayControlMinutes(r)>0);
+    const leave=segments.filter(r=>r.type==="up" && dayControlSegmentKind(r)==="vacation" && dayControlMinutes(r)>0);
+    if(!work.length || (!leave.length && planned?.type!=="urlaub"))return null;
+    const signature=JSON.stringify([planned?.type==="urlaub",work.map(r=>[r.from,r.to,r.jobId||""]),leave.map(r=>[r.from,r.to])]);
+    const decision=release?.vacationResolution?.signature===signature ? release.vacationResolution.choice : "";
+    const overlap=leave.some(a=>work.some(b=>minutesFromHM(a.from)<minutesFromHM(b.to)&&minutesFromHM(b.from)<minutesFromHM(a.to)));
+    return {signature,decision,canBoth:Boolean(leave.length&&!overlap),workMinutes:work.reduce((n,r)=>n+dayControlMinutes(r),0),vacationMinutes:leave.reduce((n,r)=>n+dayControlMinutes(r),0)};
+  }
+  function vacationPreview(segments,conflict){
+    if(!conflict||conflict.decision==="both"||conflict.decision==="vacation")return segments;
+    return segments.filter(r=>r.type!=="up" || dayControlSegmentKind(r)!=="vacation");
+  }
+  function vacationConflictMessage(conflict){
+    return conflict&&!conflict.decision?"Arbeit und Urlaub vorhanden: bitte Arbeit, Urlaub oder beide getrennten Zeitblöcke bestätigen.":"";
+  }
+
   function employeeAbsenceForDay(assignments, employee, date) {
     const employeeId=String(employee?.id||employee?.employeeId||"").trim();
     const employeeName=normalizeEmployeeIdentityName(employee?.name||employee?.employeeName||employee?.nickname||"");
@@ -1945,9 +1964,11 @@ const open = taskId
           )
         );
 
+        const conflict=vacationConflictFor(segments,absence,release);
         items.push({
           employeeId,
           employeeName,
+          vacationConflict:conflict,
           finkzeitPersonnelNumber: employeeFinkzeit,
           employeeIdentityKey: employeeFinkzeit ? `fink:${employeeFinkzeit}` : `legacy:${employeeId}`,
           activityMode:employeeRule.activityMode||"productive",
@@ -1971,10 +1992,10 @@ const open = taskId
             )
           ),
           corrected: Boolean(correction?.updatedAt),
-          released: Boolean(release&&release.returned!==true),
+          released: Boolean(release&&release.returned!==true&&(!conflict||conflict.decision)),
           returned: Boolean(release?.returned===true),
           returnedReason: String(release?.returnedReason||""),
-          absenceType: absence?.type || "",
+          absenceType: conflict&&conflict.decision!=="vacation"&&conflict.decision!=="both"?"":absence?.type || "",
           absenceLabel: String(absence?.row?.jobName || absence?.row?.reason || absence?.row?.note || ""),
           gpsTripCount: ownRows.length,
         });
@@ -2584,7 +2605,9 @@ const open = taskId
           String(row.employeeId)===employeeId
         )
       )||null;
-      res.json({ok:true,release});
+      const [events,states,assignments]=await Promise.all([readJson(TIME_EVENTS,[]),readJson(STATES,{}),readJson(ASSIGNMENTS,[])]);
+      const conflict=await closedMonthFor(employeeId,date)?null:vacationConflictFor(buildEditableSegments(events,employeeId,date,states[employeeId]||{}),employeeAbsenceForDay(assignments,master,date),release);
+      res.json({ok:true,release:conflict&&!conflict.decision&&release?{...release,released:false}:release,vacationConflict:conflict});
     } catch(error) {
       res.status(500).json({ok:false,error:String(error?.message||error)});
     }
@@ -2630,6 +2653,23 @@ const open = taskId
       });
       const [events,states]=await Promise.all([readJson(TIME_EVENTS,[]),readJson(STATES,{})]);
       const currentSegments=buildEditableSegments(events,employeeId,date,states[employeeId]||{});
+      const assignments=await readJson(ASSIGNMENTS,[]);
+      const conflict=vacationConflictFor(currentSegments,employeeAbsenceForDay(assignments,master,date),release);
+      if(conflict){
+        const choice=String(req.body?.vacationDecision||conflict.decision||"");
+        if(!["work","vacation","both"].includes(choice)||req.body?.vacationSignature!==conflict.signature)
+          return res.status(409).json({ok:false,error:"Arbeit und Urlaub: bitte den Konflikt ausdrücklich bestätigen."});
+        if(choice==="both"&&!conflict.canBoth)
+          return res.status(409).json({ok:false,error:"Bitte zuerst getrennte, nicht überlappende Arbeits- und Urlaubszeitblöcke erfassen."});
+        if(choice==="both"||choice==="vacation"){
+          const models=await readJson(WORKTIME_MODELS,[]);
+          const target=payrollModel.schedule(models,master,date).targetMinutes;
+          if(choice==="vacation"&&target<=0)return res.status(409).json({ok:false,error:"Kein Tagessoll eingetragen: Urlaub bitte zuerst im Zeitmodell prüfen."});
+          if(choice==="both"&&conflict.vacationMinutes>Math.max(0,target-conflict.workMinutes))
+            return res.status(409).json({ok:false,error:"Urlaubszeit ist größer als das verbleibende Tagessoll."});
+        }
+        release.vacationResolution={choice,signature:conflict.signature,reviewer,at:now};
+      }else delete release.vacationResolution;
       await saveProjectSegments({employeeId:release.employeeId,employeeName:release.employeeName,date,segments:currentSegments,source:"day_release_shared"});
       await writeJson(TIME_EVENTS,events);
       await writeJson(DAY_RELEASES,releases);
@@ -2750,10 +2790,10 @@ const open = taskId
   }
 
   async function buildDayControl(date) {
-    const [employees,events,states,releases,assignments,controls,worktimeModels]=await Promise.all([
+    const [employees,events,states,releases,assignments,controls,worktimeModels,closures]=await Promise.all([
       typeof readEmployees==="function"?readEmployees().catch(()=>[]):[],
       readJson(TIME_EVENTS,[]),readJson(STATES,{}),readJson(DAY_RELEASES,[]),
-      readJson(ASSIGNMENTS,[]),readJson(DAY_CONTROLS,[]),readJson(WORKTIME_MODELS,[])
+      readJson(ASSIGNMENTS,[]),readJson(DAY_CONTROLS,[]),readJson(WORKTIME_MODELS,[]),readJson(MONTH_CLOSURES,[])
     ]);
     const activeEmployees=(employees||[]).filter(employee=>employeeBelongsToDay(employee,date));
     const items=activeEmployees.map(employee=>{
@@ -2761,19 +2801,24 @@ const open = taskId
       const employeeName=employeeEverydayName(employee)||employeeId;
       let segments=buildEditableSegments(events,employeeId,date,states[employeeId]||{});
       const plannedAbsence=employeeAbsenceForDay(assignments,employee,date);
+      const release=dayControlReleaseForEmployee(releases,employee,date);
+      const closed=closures.find(c=>String(c.employeeId)===employeeId&&c.month===date.slice(0,7));
+      if(closed)segments=closed.days.find(d=>d.date===date)?.segments||[];
+      const conflict=closed?null:vacationConflictFor(segments,plannedAbsence,release);
+      segments=vacationPreview(segments,conflict);
       const recordedFullDayType=(segments||[]).map(segment=>dayControlSegmentKind(segment)).find(kind=>kind==="vacation"||kind==="za")||"";
-      const fullDayType=["urlaub","za","feiertag"].includes(String(plannedAbsence?.type||""))
+      const fullDayType=closed?"":conflict ? (conflict.decision==="vacation"?"urlaub":"") : ["urlaub","za","feiertag"].includes(String(plannedAbsence?.type||""))
         ? String(plannedAbsence.type)
         : recordedFullDayType==="vacation"?"urlaub":recordedFullDayType;
       const payrollSchedule=fullDayType?dayControlPayrollSchedule(worktimeModels,employee,date):null;
-      let scheduleWarning="";
+      let scheduleWarning=vacationConflictMessage(conflict);
       if(fullDayType&&payrollSchedule){
         const label=fullDayType==="feiertag"?"Feiertag":fullDayType==="za"?"ZA · Zeitausgleich":"Urlaub";
         segments=[{type:"up",from:payrollSchedule.from,to:payrollSchedule.to,reason:label,absenceType:fullDayType,unproductiveCode:fullDayType==="za"?"930":fullDayType==="feiertag"?"904":"900"}];
       }else if(fullDayType){
         segments=[];
         scheduleWarning=`${fullDayType==="za"?"ZA":"Urlaub"}: Im Zeitmodell fehlen Sollstunden für diesen Tag.`;
-      }else if(!segments.length&&plannedAbsence){
+      }else if(!closed&&!segments.length&&plannedAbsence){
         const type=String(plannedAbsence.type||"");
         const row=plannedAbsence.row||{};
         const reason=String(row.jobName||row.reason||row.note||type||"Abwesenheit");
@@ -2783,12 +2828,12 @@ const open = taskId
         const kind=dayControlSegmentKind(segment);
         return {from:String(segment.from||""),to:String(segment.to||""),kind,label:dayControlSegmentLabel(segment,kind),minutes:dayControlMinutes(segment)};
       }).filter(segment=>segment.from&&segment.to&&segment.minutes>0);
-      const release=dayControlReleaseForEmployee(releases,employee,date);
       const totals=cleanSegments.reduce((sum,segment)=>{const key=segment.kind==="vacation"?"absence":segment.kind;sum[key]+=segment.minutes;return sum;},{work:0,absence:0,za:0,break:0});
       const automatic=dayControlAutomaticTime(worktimeModels,employee,date,segments,plannedAbsence);
       return {
         employeeId,employeeName,
-        released:Boolean(release?.released===true&&release?.returned!==true),
+        released:Boolean(release?.released===true&&release?.returned!==true&&(!conflict||conflict.decision)),
+        vacationConflict:conflict,
         returned:Boolean(release?.returned===true),
         returnedReason:String(release?.returnedReason||""),
         releasedAt:release?.releasedAt||null,
@@ -2948,15 +2993,16 @@ const open = taskId
     const holiday=context.holidays.find(h=>String(h.date)===date);
     const release=dayControlReleaseForEmployee(context.releases,employee,date);
     const office=schedule.model?.officeModel||String(schedule.model?.id||"").startsWith("office-");
-    let segments=original,source="Buchungen",automatic=false;
-    if(schedule.fixedSegments!==null&&employeeBelongsToDay(employee,date)){
+    const conflict=closed?null:vacationConflictFor(original,absence,release);
+    let segments=vacationPreview(original,conflict),source="Buchungen",automatic=false;
+    if(schedule.fixedSegments!==null&&employeeBelongsToDay(employee,date)&&!conflict){
       segments=schedule.fixedSegments;automatic=true;source="Fixe Lohnzeit · "+schedule.model.name;
     }
     const confirmedOctoberSick=monthBalances.personnelNumber(employee)==="276"&&["2026-10-12","2026-10-13"].includes(date);
-    const type=holiday?"feiertag":absence?assignmentAbsenceType(absence):confirmedOctoberSick?"krank":"";
+    const type=conflict?(conflict.decision==="vacation"?"urlaub":""):holiday?"feiertag":absence?assignmentAbsenceType(absence):confirmedOctoberSick?"krank":"";
     const paidOrZa=["feiertag","urlaub","krank","za"].includes(type);
     const hasWork=segments.some(segment=>segment.type==="work");
-    if(employeeBelongsToDay(employee,date)&&type&&((schedule.fixedSegments!==null)||(paidOrZa&&!hasWork))){
+    if(employeeBelongsToDay(employee,date)&&type&&((schedule.fixedSegments!==null)||(paidOrZa&&!hasWork)||conflict?.decision==="vacation")){
       automatic=true;
       const code={urlaub:"900",krank:"901",feiertag:"904",za:"930",arzt:"902",sonderurlaub:"911"}[type]||"";
       const label=holiday?.name||{urlaub:"Urlaub",krank:"Krank",feiertag:"Feiertag",za:"Zeitausgleich",arzt:"Arzt",sonderurlaub:"Sonderurlaub"}[type]||String(absence?.jobName||"Abwesenheit");
@@ -2979,8 +3025,9 @@ const open = taskId
         source="Schulung · Tagessoll";
       }
     }
+    if(conflict&&!conflict.decision)source="Arbeit / Urlaub – Klärung erforderlich";
     if(correction){
-      segments=correction.segments;
+      segments=vacationPreview(correction.segments,conflict);
       source="Lohnzeit korrigiert";
       automatic ||= schedule.fixedSegments !== null || context.reopenings.some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7));
     }
@@ -2994,7 +3041,7 @@ const open = taskId
     segments=segments.map(segment=>payrollModel.isTimeOffInLieu(segment) && String(segment.unproductiveCode)!=="930"
       ? {...segment,unproductiveCode:"930"} : segment);
     const targetMinutes=closedDay?.targetMinutes??(employeeBelongsToDay(employee,date)?schedule.targetMinutes:0);
-    return {date,employeeId,segments,trainingTargetMinutes,originalSegments:original,released:automatic||Boolean(release?.released&&!release.returned),monthClosed:Boolean(closed),closedAt:closed?.closedAt||null,targetMinutes,regularWeekMinutes:schedule.regularWeekMinutes,contractOvertimeWeekMinutes:schedule.contractOvertimeWeekMinutes,modelName:closed?.report?.modelLabel||schedule.model?.name||"Zeitmodell",modelId:schedule.model?.id||"",payrollFixed:schedule.fixedSegments!==null||context.reopenings.some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7)),payrollAutomatic:automatic,source,workingMinutes:trainingTargetMinutes || payrollModel.workMinutes(segments),correction:correction?{history:correction.history,reason:correction.reason,undoCount:closed?0:payrollUndoSteps(correction).length,undoVersion:payrollUndoVersion(correction)}:null};
+    return {date,employeeId,segments,vacationConflict:conflict,trainingTargetMinutes,originalSegments:original,released:automatic||Boolean(release?.released&&!release.returned),monthClosed:Boolean(closed),closedAt:closed?.closedAt||null,targetMinutes,regularWeekMinutes:schedule.regularWeekMinutes,contractOvertimeWeekMinutes:schedule.contractOvertimeWeekMinutes,modelName:closed?.report?.modelLabel||schedule.model?.name||"Zeitmodell",modelId:schedule.model?.id||"",payrollFixed:schedule.fixedSegments!==null||context.reopenings.some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7)),payrollAutomatic:automatic,source,workingMinutes:trainingTargetMinutes || payrollModel.workMinutes(segments),correction:correction?{history:correction.history,reason:correction.reason,undoCount:closed?0:payrollUndoSteps(correction).length,undoVersion:payrollUndoVersion(correction)}:null};
   }
   function monthCorrection(context, employeeId, month, days, balances) {
     const reopening = context.reopenings.findLast(row => row.employeeId === employeeId && row.month === month);
@@ -3214,6 +3261,7 @@ const open = taskId
         for (let d = new Date(`${from}T12:00:00Z`); d <= end; d.setUTCDate(d.getUTCDate()+1)) {
           const date = d.toISOString().slice(0,10);
           const payrollDay=monthlyDay(payrollContext,employee,date);
+          if(payrollDay.vacationConflict&&!payrollDay.vacationConflict.decision)return res.status(409).json({ok:false,error:`${employee.name||employeeId}: Arbeit/Urlaub am ${date} zuerst klären.`});
           const segments=payrollDay.segments;
           if (!payrollDay.payrollAutomatic && segments.length && (!dayControlReleaseForEmployee(releases,employee,date)?.released || dayControlReleaseForEmployee(releases,employee,date)?.returned)) {
             return res.status(409).json({ok:false,error:`${employee.name || employeeId}: ${date} ist noch nicht freigegeben.`});
