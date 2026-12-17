@@ -155,8 +155,10 @@ class Assignments:
             settled = int(posting.get('settled') or 0)
             if settled:
                 original = cents(row['amount'])
-                row.update(invoiceGross=amount(original), bankPaid=amount(paid), amount=float(amount(max(0,original-settled))))
-                if settled >= original:
+                direction = -1 if original < 0 else 1
+                remaining = max(0, abs(original)-settled)
+                row.update(invoiceGross=amount(original), bankPaid=amount(paid), amount=float(amount(direction*remaining)))
+                if settled >= abs(original):
                     row.update(paymentStatus='paid', paymentState='paid')
                 elif row.get('paymentStatus') == 'sepa_submitted':
                     # The posted partial amount releases only the remaining invoice balance.
@@ -170,16 +172,24 @@ class Assignments:
                     open=amount(cents(x['openGross'])), currency=x['currency'], number=x['invoiceNumber'], run=x['runId'])
                     for x in self.outgoing.debtor_open_items()]
         else:
-            from brain_finance_source import OPEN_ITEMS_CUTOFF
-            from brain_finance_source_v2 import FinanceStore
+            rows = []
+        from brain_finance_source import OPEN_ITEMS_CUTOFF
+        from brain_finance_source_v2 import FinanceStore
+        is_refund = tx['creditDebitIndicator'] == 'CRDT'
+        try:
             source_rows = self.supplier_overlay(FinanceStore(self.ns).items(True), True)
-            source_rows = [x for x in source_rows if float(x.get('amount') or 0) > .005 and
+        except Exception:
+            if not is_refund:
+                raise
+            self.ns['app'].logger.warning('Lieferantengutschriften derzeit nicht abrufbar', exc_info=True)
+            source_rows = []
+        source_rows = [x for x in source_rows if (float(x.get('amount') or 0) < -.005 if is_refund else float(x.get('amount') or 0) > .005) and
                            x.get('paymentStatus') != 'paid' and
                            (not x.get('invoiceDate') or str(x['invoiceDate'])[:10] >= OPEN_ITEMS_CUTOFF)]
-            rows = [dict(source=x['source'], target=str(x['id']),
-                    label=x['supplier']+' · '+str(x.get('invoiceNumber') or '')+(' · Einzug aus WW' if x.get('source')=='WinWorker' and x.get('paymentMethod')=='direct_debit' else ''),
-                    open=amount(cents(x['amount'])), invoiceAmount=x.get('invoiceAmount') or x['amount'], allocatedAmount=float(x.get('allocatedAmount') or 0)+float(x.get('bankPaid') or 0), currency=x['currency'], number=x.get('invoiceNumber'), e2e=x.get('paymentId'),
-                    skontoEnabled=bool(x.get('skontoEnabled')), skontoPercent=x.get('skontoPercent'),
+        rows += [dict(source=x['source'], target=str(x['id']),
+                    label=x['supplier']+' · '+('Gutschrift ' if is_refund else '')+str(x.get('invoiceNumber') or '')+(' · Einzug aus WW' if not is_refund and x.get('source')=='WinWorker' and x.get('paymentMethod')=='direct_debit' else ''),
+                    open=amount(abs(cents(x['amount']))), invoiceAmount=abs(float(x.get('invoiceAmount') or x['amount'])), allocatedAmount=abs(float(x.get('allocatedAmount') or 0))+float(x.get('bankPaid') or 0), currency=x['currency'], number=x.get('invoiceNumber'), e2e=x.get('paymentId'),
+                    supplierCredit=is_refund, skontoEnabled=not is_refund and bool(x.get('skontoEnabled')), skontoPercent=x.get('skontoPercent'),
                     skontoAmount=x.get('skontoAmount'), skontoDueDate=x.get('skontoDueDate') or '')
                     for x in source_rows]
         purpose = str(tx.get('purpose') or '').casefold()
@@ -323,6 +333,8 @@ class Assignments:
                     item=pool.get((source,target))
                     if not item or (source,target) in seen: raise ValueError('Rechnung nicht mehr offen oder doppelt ausgewählt. Bitte die Maske neu öffnen.')
                     seen.add((source,target)); label=item['label']
+                    if item.get('supplierCredit') and mode != 'partial':
+                        raise ValueError('Bei einer Lieferantengutschrift bitte nur den tatsaechlich erstatteten Betrag zuordnen.')
                     if item['currency']!=tx['currency']:
                         if source not in ('KRISTINE','WinWorker'):raise ValueError('Fremdwährung nur für Lieferantenrechnungen verfügbar.')
                         invoice_paid=cents(x.get('invoiceAmount'))
@@ -383,7 +395,7 @@ class Assignments:
                 from brain_finance_source_v2 import FinanceStore
                 finance=FinanceStore(self.ns)
                 for line in clean:
-                    if line['category']=='invoice' and line['source'] in {'WinWorker','KRISTINE'}:
+                    if tx['creditDebitIndicator']=='DBIT' and line['category']=='invoice' and line['source'] in {'WinWorker','KRISTINE'}:
                         finance.settle_pending_supplier_payment(line['source'],line['target'],float(amount(line['invoice_paid'] if line['invoice_paid'] is not None else line['paid'])))
             except Exception as exc:
                 self.ns['app'].logger.warning('Teilzahlungsstand konnte nach Bankzuordnung nicht bestätigt werden: %s',exc)
