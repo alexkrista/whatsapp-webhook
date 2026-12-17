@@ -64,6 +64,16 @@ class FinanceStore:
         return rows
 
     def link_supplier_credit(self, invoice, credit):
+        from brain_bank_assignment import LOCK
+        with LOCK:
+            overlay=self.ns.get('bank_supplier_overlay')
+            if callable(overlay):
+                checked=overlay([credit], True)[0]
+                if float(checked.get('bankPaid') or 0)>0:
+                    raise ValueError('Diese Gutschrift wurde bereits ganz oder teilweise per Bank erstattet.')
+            return self._link_supplier_credit(invoice, credit)
+
+    def _link_supplier_credit(self, invoice, credit):
         cents=round(-float(credit["amount"])*100)
         c=self.con()
         try:
@@ -268,8 +278,8 @@ class FinanceStore:
             row['invoiceAmount']=round(float(row.get('invoiceAmount') or original),2)
             row['allocatedAmount']=allocated
             if allocated:
-                row['amount']=round(max(0,original-allocated),2)
-                row['paymentStatus']=row['paymentState']='paid' if row['amount']<=.005 else 'open'
+                row['amount']=round((-1 if original<0 else 1)*max(0,abs(original)-allocated),2)
+                row['paymentStatus']=row['paymentState']='paid' if abs(row['amount'])<=.005 else 'open'
         return rows
 
     def items(self,include_resolved=False):

@@ -236,5 +236,45 @@ class AssignmentTests(unittest.TestCase):
         self.assertEqual(data['frequency'],'fixed')
         self.assertEqual(data['scheduleDates'],['2026-08-31','2027-08-26','2027-08-31','2028-02-26'])
 
+
+    def test_supplier_credit_refund_partial_full_and_reopen(self):
+        credit=dict(source='KRISTINE',id='kristine:credit',supplier='Wirth',invoiceNumber='GS-123',currency='EUR',amount=-240,paymentStatus='open',invoiceDate='2026-12-01',paymentMethod='transfer')
+        bill=dict(credit,id='kristine:bill',amount=240,invoiceNumber='R-123')
+        tx=dict(self.tx,rId='refund1',amount='100.00',bankReference='REFUND1',purpose='GS-123')
+        tx2=dict(tx,rId='refund2',amount='140.00',bankReference='REFUND2')
+        self.s.observe([tx,tx2])
+        line=dict(category='invoice',source='KRISTINE',target=credit['id'],amount='100.00',mode='partial')
+        with patch('brain_finance_source_v2.FinanceStore.items',return_value=[credit,bill]), patch('brain_finance_source_v2.FinanceStore.settle_pending_supplier_payment') as settle:
+            choices=self.s.candidates(tx)
+            self.assertTrue(any(x['source']=='OUTGOING' for x in choices))
+            self.assertFalse(any(x['target']==bill['id'] for x in choices))
+            candidate=next(x for x in choices if x['target']==credit['id'])
+            self.assertEqual(candidate['open'],'240.00')
+            self.assertTrue(candidate['supplierCredit'])
+            self.assertTrue(candidate['suggested'])
+            debit=dict(tx,creditDebitIndicator='DBIT')
+            self.assertFalse(any(x['target']==credit['id'] for x in self.s.candidates(debit)))
+            with self.assertRaises(ValueError):
+                self.s.assign(dict(rid='refund1',lines=[dict(line,mode='deduction',reason='test')]))
+            result=self.s.assign(dict(rid='refund1',lines=[line]))
+            self.assertTrue(result['assigned'])
+            self.assertEqual(self.s.supplier_overlay([credit])[0]['amount'],-140)
+            self.assertEqual(next(x for x in self.s.candidates(tx2) if x['target']==credit['id'])['open'],'140.00')
+            final=self.s.assign(dict(rid='refund2',lines=[dict(line,amount='140.00')]))
+            self.assertEqual(self.s.supplier_overlay([credit],True)[0]['paymentStatus'],'paid')
+            self.assertEqual(self.s.supplier_overlay([credit]),[])
+            self.assertFalse(any(x['target']==credit['id'] for x in self.s.candidates(tx2)))
+            settle.assert_not_called()
+            self.s.reopen(dict(rid='refund2',confirmed=True,revision=final['revision']))
+            self.assertEqual(self.s.supplier_overlay([credit])[0]['amount'],-140)
+            first=self.s.detail('refund1')
+            self.s.reopen(dict(rid='refund1',confirmed=True,revision=first['revision']))
+            self.assertEqual(self.s.supplier_overlay([credit])[0]['amount'],-240)
+
+    def test_closed_supplier_credit_not_selectable(self):
+        row=dict(source='KRISTINE',id='kristine:credit',supplier='Wirth',invoiceNumber='GS-123',currency='EUR',amount=-240,paymentStatus='paid',invoiceDate='2026-12-01')
+        with patch('brain_finance_source_v2.FinanceStore.items',return_value=[row]):
+            self.assertFalse(any(x['target']==row['id'] for x in self.s.candidates(self.tx)))
+
 if __name__=='__main__':unittest.main()
 
