@@ -29,7 +29,7 @@ async function invoke(handler,{params={},body={},query={}}={}){const res={status
     assert.equal(bootstrap.projectTimeEvents.filter(row=>row.jobId==="26081").length,2);
     let snapshot=createEngine({jobs,bootstrap}).snapshot();assert.equal(snapshot.byJob["26081"].kristine,5.75,"Shared time counted once with existing 15-minute deduction");
     const makeReport=(employeeId,minutes)=>({employeeId,name:employeeId==="139"?"Cathrin":"Nicht freigegeben",days:Array.from({length:30},(_,i)=>({date:`2026-09-${String(i+1).padStart(2,"0")}`,actualMinutes:i===7?minutes:0})),totals:{actualMinutes:minutes}});
-    const report=makeReport("139",360);
+    const report=makeReport("139",345); // 6 hours minus the existing 15-minute pause.
     // Closing is all-or-nothing and rejects unfinished months/unreleased days.
     res=await call("POST /kristine/api/month-close",{body:{month:"2099-01",people:[{employeeId:"139"}]}});assert.equal(res.statusCode,400);
     const events=await read("time-events.json");events.push({employeeId:"140",date:params.date,type:"start",at:"07:00",jobId:"26080"},{employeeId:"140",date:params.date,type:"ende",at:"08:00"});await fsp.writeFile(path.join(root,"time-events.json"),JSON.stringify(events));
