@@ -845,6 +845,7 @@ function applyAbsenceToDaySegments(){
 }
 
 function queueStatus(item){
+  if(item.vacationConflict&&!item.vacationConflict.decision)return {label:"Arbeit / Urlaub klären",cls:"warning"};
   const absence=String(item.absenceType||item.cardType||"").toLowerCase();
   const isAbsent=["urlaub","krank","feiertag","arzt","za"].includes(absence);
   const gpsCount=Number(item.gpsTripCount||item.tripCount||0);
@@ -1246,6 +1247,7 @@ function clearDay(){
   state.correction=null;
   state.dietOverride=null;
   state.release=null;
+  state.vacationConflict=null;
   renderRelease();
   $("personBadge").textContent="?";
   $("dayTitle").textContent=`Tagesfolie ${deDate(state.activeDate)}`;
@@ -1984,12 +1986,15 @@ async function loadRelease(){
   state.modelFreeConfirmed=false;
 
   state.release=null;
+  state.vacationConflict=null;
   renderRelease();
   if(!employeeId||!state.activeDate){state.release=null;renderRelease();return}
   try{
     const data=await request(`/kristine/api/day-release/${encodeURIComponent(employeeId)}/${encodeURIComponent(state.activeDate)}`);
     if(String($("employeeSelect")?.value||"")!==requestedEmployeeId)return;
     state.release=data.release||null;
+    state.vacationConflict=data.vacationConflict||null;
+    if(state.vacationConflict&&!state.vacationConflict.decision)toast("Arbeit und Urlaub: bei Freigabe bitte Entscheidung treffen.",true);
   }catch(error){state.release=null;console.warn("Freigabestatus konnte nicht geladen werden:",error)}
   renderRelease();
 }
@@ -2011,10 +2016,19 @@ async function saveReleaseAndNext(){
   const reviewer=$("releaseReviewer").value.trim();
   if(!releaseComplete())return toast("Bitte alle Kontrollpunkte bestätigen.",true);
   if(!reviewer)return toast("Bitte Name der Kontrolle eintragen.",true);
+  let vacationDecision=state.vacationConflict?.decision||"";
+  if(state.vacationConflict&&!vacationDecision){
+    const answer=prompt("Arbeit und Urlaub am selben Tag. 1 = Arbeit, 2 = Urlaub, 3 = beides (getrennte Zeitblöcke).","1");
+    if(answer===null)return;
+    vacationDecision=({"1":"work","2":"vacation","3":"both"})[answer.trim()]||"";
+    if(!vacationDecision)return toast("Bitte 1, 2 oder 3 eingeben.",true);
+    if(vacationDecision==="both"&&!state.vacationConflict.canBoth)return toast("Bitte zuerst getrennte Arbeits- und Urlaubszeitblöcke eintragen.",true);
+    if(!confirm("Auswahl bestätigen? Die ursprünglichen Buchungen bleiben bis zum Monatsabschluss erhalten."))return;
+  }
   try{
     const data=await request(`/kristine/api/day-release/${encodeURIComponent(employeeId)}/${encodeURIComponent(state.activeDate)}`,{
       method:"PUT",
-      body:JSON.stringify({employeeName,reviewer,note:$("releaseNote").value.trim(),checks:releaseChecks()})
+      body:JSON.stringify({employeeName,reviewer,note:$("releaseNote").value.trim(),checks:releaseChecks(),vacationDecision,vacationSignature:state.vacationConflict?.signature||""})
     });
     state.release=data.release;
     const q=state.dayQueue.find(item=>String(item.employeeId)===String(employeeId)); if(q){q.released=true;q.returned=false;q.returnedReason=""}
