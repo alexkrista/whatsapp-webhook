@@ -1,15 +1,15 @@
-// server.js (CommonJS) Ã¢â‚¬â€œ Baustellenprotokoll FINAL + Admin UI
-// Ã¢Å“â€¦ WhatsApp Webhook (Text/Foto/Audio/PDF) -> speichert alles
-// Ã¢Å“â€¦ Trigger per WhatsApp: "pdf" (oder "#260016 pdf")
-// Ã¢Å“â€¦ Layout A: Text + Transkripte seitenfÃƒÂ¼llend, danach Fotos (6 pro Seite), WhatsApp-PDFs (Seite 1) eingebettet
-// Ã¢Å“â€¦ Deckblatt mit Logo (optional)
-// Ã¢Å“â€¦ Kopf-/FuÃƒÅ¸zeile: Baustellennummer + Datum + Seitenzahl
-// Ã¢Å“â€¦ Ordnerstruktur neu: /var/data/<job>/<YYYY>/<MM>/<DD>/...
+// server.js (CommonJS) â€“ Baustellenprotokoll FINAL + Admin UI
+// âœ… WhatsApp Webhook (Text/Foto/Audio/PDF) -> speichert alles
+// âœ… Trigger per WhatsApp: "pdf" (oder "#260016 pdf")
+// âœ… Layout A: Text + Transkripte seitenfÃ¼llend, danach Fotos (6 pro Seite), WhatsApp-PDFs (Seite 1) eingebettet
+// âœ… Deckblatt mit Logo (optional)
+// âœ… Kopf-/FuÃŸzeile: Baustellennummer + Datum + Seitenzahl
+// âœ… Ordnerstruktur neu: /var/data/<job>/<YYYY>/<MM>/<DD>/...
 //    + Fallback liest auch alte Struktur: /var/data/<job>/<YYYY-MM-DD>/...
-// Ã¢Å“â€¦ Sprachnachricht: Audio speichern + transkribieren + Dialekt "sauber" formulieren (optional)
-// Ã¢Å“â€¦ Admin: /admin oder /admin/ui + API + PDF View/Download + Akte + LÃƒÂ¶schen/Umbenennen/ZusammenfÃƒÂ¼hren
-// Ã¢Å“â€¦ Mailversand NEU: PDF bleibt am Server, Mail enthÃƒÂ¤lt nur Download-Link (kein groÃƒÅ¸er Anhang)
-// Ã¢Å“â€¦ Chef-Protokollmodus: Start nur mit "proto"; @ startet keinen Protokollmodus mehr
+// âœ… Sprachnachricht: Audio speichern + transkribieren + Dialekt "sauber" formulieren (optional)
+// âœ… Admin: /admin oder /admin/ui + API + PDF View/Download + Akte + LÃ¶schen/Umbenennen/ZusammenfÃ¼hren
+// âœ… Mailversand NEU: PDF bleibt am Server, Mail enthÃ¤lt nur Download-Link (kein groÃŸer Anhang)
+// âœ… Chef-Protokollmodus: Start nur mit "proto"; @ startet keinen Protokollmodus mehr
 //
 // Render ENV (wichtig):
 // DATA_DIR=/var/data
@@ -33,8 +33,8 @@
 // OPENAI_TEXT_MODEL=gpt-4o-mini
 //
 // NFON CTI API:
-// NFON_API_USERNAME=...       (nur als geschÃ¼tzte Render-Umgebungsvariable)
-// NFON_API_PASSWORD=...       (nur als geschÃ¼tzte Render-Umgebungsvariable)
+// NFON_API_USERNAME=...       (nur als geschützte Render-Umgebungsvariable)
+// NFON_API_PASSWORD=...       (nur als geschützte Render-Umgebungsvariable)
 // NFON_K_ACCOUNT=K....
 // NFON_OFFICE_EXTENSIONS=Bettina:101,Dunja:102,Alex:103
 //
@@ -192,7 +192,7 @@ async function rememberWhatsAppSenderId(phoneNumberId) {
     await ensureDir(path.dirname(whatsappSenderConfigPath()));
     await fsp.writeFile(whatsappSenderConfigPath(), JSON.stringify({ phoneNumberId: id, updatedAt: new Date().toISOString() }, null, 2), "utf8");
   } catch (error) {
-    console.error("Ã¢Å¡Â Ã¯Â¸Â WhatsApp-Sender-ID konnte nicht gespeichert werden:", String(error?.message || error));
+    console.error("âš ï¸ WhatsApp-Sender-ID konnte nicht gespeichert werden:", String(error?.message || error));
   }
 }
 
@@ -206,12 +206,12 @@ function normalizeWhatsAppRecipient(value) {
 }
 
 // ===================== Baustellenprotokoll-Sitzungen =====================
-// Ein Protokoll beginnt ausschlieÃƒÅ¸lich beim Chef mit dem Befehl "proto"
-// und bleibt bis zum Befehl "pdf" aktiv. Die Sitzung wird zusÃƒÂ¤tzlich auf Disk
+// Ein Protokoll beginnt ausschlieÃŸlich beim Chef mit dem Befehl "proto"
+// und bleibt bis zum Befehl "pdf" aktiv. Die Sitzung wird zusÃ¤tzlich auf Disk
 // gespeichert, damit ein Render-Neustart sie nicht verliert.
 const PROTOCOL_BY_SENDER = {}; // { wa_id: { siteCode, startedAt } }
-const LATE_TIME_PENDING = {};  // Mitarbeiter wartet auf ungefÃƒÂ¤hre Ankunftszeit
-const PROTOCOL_START_PENDING = {}; // Chef hat "protokoll"/"proto" gestartet und wÃƒÂ¤hlt/sucht/erstellt die Baustelle
+const LATE_TIME_PENDING = {};  // Mitarbeiter wartet auf ungefÃ¤hre Ankunftszeit
+const PROTOCOL_START_PENDING = {}; // Chef hat "protokoll"/"proto" gestartet und wÃ¤hlt/sucht/erstellt die Baustelle
 
 function digitsOnly(value) { return String(value || "").replace(/\D/g, ""); }
 function isChefSender(sender) {
@@ -276,7 +276,7 @@ function activeProtocol(sender) {
 }
 function parseProtocolStart(text) {
   // Der alte Start mit @baustelle ist bewusst deaktiviert.
-  // Der Protokollmodus startet ausschlieÃƒÅ¸lich durch den gefÃƒÂ¼hrten Chef-Befehl "proto".
+  // Der Protokollmodus startet ausschlieÃŸlich durch den gefÃ¼hrten Chef-Befehl "proto".
   return null;
 }
 
@@ -306,13 +306,13 @@ function normalizeSiteCode(raw) {
   return String(raw || "")
     .trim()
     .replace(/^[@#]+/, "")
-    .replace(/ÃƒÂ¤/g, "ae")
-    .replace(/ÃƒÂ¶/g, "oe")
-    .replace(/ÃƒÂ¼/g, "ue")
-    .replace(/Ãƒâ€ž/g, "Ae")
-    .replace(/Ãƒâ€“/g, "Oe")
-    .replace(/ÃƒÅ“/g, "Ue")
-    .replace(/ÃƒÅ¸/g, "ss");
+    .replace(/Ã¤/g, "ae")
+    .replace(/Ã¶/g, "oe")
+    .replace(/Ã¼/g, "ue")
+    .replace(/Ã„/g, "Ae")
+    .replace(/Ã–/g, "Oe")
+    .replace(/Ãœ/g, "Ue")
+    .replace(/ÃŸ/g, "ss");
 }
 
 function parseSiteCodeFromText(text) {
@@ -321,7 +321,7 @@ function parseSiteCodeFromText(text) {
   // Erlaubte Zeichen: Buchstaben, Zahlen, Minus, Unterstrich.
   // Wichtig: E-Mail-Adressen wie alex@krista.at werden NICHT als Baustelle erkannt.
   const s = String(text || "");
-  const re = /(^|[\s(])([@#])([A-Za-z0-9Ãƒâ€žÃƒâ€“ÃƒÅ“ÃƒÂ¤ÃƒÂ¶ÃƒÂ¼ÃƒÅ¸_-]{2,80})(?=\s|$|[.,;:!?)]|\])/gu;
+  const re = /(^|[\s(])([@#])([A-Za-z0-9Ã„Ã–ÃœÃ¤Ã¶Ã¼ÃŸ_-]{2,80})(?=\s|$|[.,;:!?)]|\])/gu;
 
   for (const m of s.matchAll(re)) {
     const marker = m[2];
@@ -440,7 +440,7 @@ app.post("/kristine/api/tasks/:taskId/visit-recording", express.raw({ type: ["au
   if (!requireAdmin(req, res)) return;
   try {
     const taskId = String(req.params.taskId || "").trim();
-    if (!/^[A-Za-z0-9_-]+$/.test(taskId)) return res.status(400).json({ ok:false, error:"UngÃ¼ltige Aufgaben-ID." });
+    if (!/^[A-Za-z0-9_-]+$/.test(taskId)) return res.status(400).json({ ok:false, error:"Ungültige Aufgaben-ID." });
     const consentAt = String(req.headers["x-consent-at"] || "").trim();
     if (!consentAt) return res.status(400).json({ ok:false, error:"Die Zustimmung zur Aufnahme fehlt." });
     const audio = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
@@ -461,7 +461,7 @@ app.post("/kristine/api/tasks/:taskId/visit-recording", express.raw({ type: ["au
 app.get("/kristine/api/tasks/:taskId/visit-recording/:recordingId", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   const taskId=String(req.params.taskId||""), recordingId=String(req.params.recordingId||"");
-  if (!/^[A-Za-z0-9_-]+$/.test(taskId) || !/^[A-Za-z0-9_-]+$/.test(recordingId)) return res.status(400).send("UngÃ¼ltige ID");
+  if (!/^[A-Za-z0-9_-]+$/.test(taskId) || !/^[A-Za-z0-9_-]+$/.test(recordingId)) return res.status(400).send("Ungültige ID");
   const audioPath=path.join(visitRecordingRoot,taskId,`${recordingId}.webm`);if(!fs.existsSync(audioPath))return res.status(404).send("Aufnahme nicht gefunden");
   res.type("audio/webm").sendFile(audioPath);
 });
@@ -469,7 +469,7 @@ const visitFileRoot = path.join(DATA_DIR, "_kristine", "visit-files");
 app.post("/kristine/api/tasks/:taskId/visit-file", express.raw({ type: ["image/*", "application/octet-stream"], limit: "25mb" }), async (req,res) => {
   if (!requireAdmin(req,res)) return;
   try {
-    const taskId=String(req.params.taskId||"").trim();if(!/^[A-Za-z0-9_-]+$/.test(taskId))return res.status(400).json({ok:false,error:"UngÃ¼ltige Aufgaben-ID."});
+    const taskId=String(req.params.taskId||"").trim();if(!/^[A-Za-z0-9_-]+$/.test(taskId))return res.status(400).json({ok:false,error:"Ungültige Aufgaben-ID."});
     const body=Buffer.isBuffer(req.body)?req.body:Buffer.from(req.body||"");if(!body.length)return res.status(400).json({ok:false,error:"Keine Bilddatei empfangen."});
     const mimeType=String(req.headers["content-type"]||"application/octet-stream").split(";")[0],ext=mimeType==="image/png"?"png":mimeType==="image/heic"?"heic":mimeType==="image/webp"?"webp":"jpg";
     const id=`photo-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,dir=path.join(visitFileRoot,taskId);await ensureDir(dir);await fsp.writeFile(path.join(dir,`${id}.${ext}`),body);
@@ -478,7 +478,7 @@ app.post("/kristine/api/tasks/:taskId/visit-file", express.raw({ type: ["image/*
   } catch(error){console.error("visit_file_error",error);res.status(500).json({ok:false,error:String(error?.message||error)})}
 });
 app.get("/kristine/api/tasks/:taskId/visit-file/:fileId", async(req,res)=>{
-  if(!requireAdmin(req,res))return;const taskId=String(req.params.taskId||""),fileId=String(req.params.fileId||"");if(!/^[A-Za-z0-9_-]+$/.test(taskId)||!/^photo-[A-Za-z0-9_-]+$/.test(fileId))return res.status(400).send("UngÃ¼ltige ID");
+  if(!requireAdmin(req,res))return;const taskId=String(req.params.taskId||""),fileId=String(req.params.fileId||"");if(!/^[A-Za-z0-9_-]+$/.test(taskId)||!/^photo-[A-Za-z0-9_-]+$/.test(fileId))return res.status(400).send("Ungültige ID");
   const dir=path.join(visitFileRoot,taskId),names=await fsp.readdir(dir).catch(()=>[]),name=names.find(x=>x.startsWith(fileId+".")&&!x.endsWith(".json"));if(!name)return res.status(404).send("Foto nicht gefunden");res.sendFile(path.join(dir,name));
 });
 const { cleanOfferSchedule, applyAcceptedSchedule } = require("./offer-scheduling");
@@ -498,18 +498,18 @@ app.post("/kristool/api/workflows/:id/create-job",async(req,res)=>{
     if(!row)return res.status(404).json({ok:false,error:"Angebots-/Auftragsmappe nicht gefunden."});
     if(row.jobId)return res.json({ok:true,jobId:row.jobId,alreadyCreated:true,workflow:row});
     const body=req.body||{},startDate=/^\d{4}-\d{2}-\d{2}$/.test(String(body.startDate||""))?String(body.startDate):"",employeeId=String(body.employeeId||"").slice(0,100),employeeName=String(body.employeeName||"").trim().slice(0,140);
-    if(row.target==="order"&&startDate&&!employeeId)return res.status(400).json({ok:false,error:"Bitte auswÃ¤hlen, wer die Baustelle startet."});
+    if(row.target==="order"&&startDate&&!employeeId)return res.status(400).json({ok:false,error:"Bitte auswählen, wer die Baustelle startet."});
     const taskRows=await fsp.readFile(path.join(DATA_DIR,"_kristine","tasks.json"),"utf8").then(JSON.parse).catch(()=>[]),task=taskRows.find(t=>String(t.id)===String(row.taskId))||{};
     const merged=visitWorkflowData(row,task,body),{customer,address,contactPhone,contactEmail}=merged;
-    const missing=[];if(!customer)missing.push("Kunde/Kontakt");if(row.target==="order"&&!address)missing.push("Baustellenadresse");if(missing.length)return res.status(400).json({ok:false,error:`Vor ${row.target==="offer"?"Angebotserstellung":"Auftragserstellung"} bitte ergÃ¤nzen: ${missing.join(", ")}.`});
+    const missing=[];if(!customer)missing.push("Kunde/Kontakt");if(row.target==="order"&&!address)missing.push("Baustellenadresse");if(missing.length)return res.status(400).json({ok:false,error:`Vor ${row.target==="offer"?"Angebotserstellung":"Auftragserstellung"} bitte ergänzen: ${missing.join(", ")}.`});
     const oldMaster=merged.customerMaster,addressWasEdited=!!address&&address!==String(oldMaster.address||"").trim(),location=structuredAddress(addressWasEdited?{address}:{...oldMaster,address},address),customerMaster={...oldMaster,name:customer,address:address||location.formatted,phone:contactPhone,email:contactEmail,...location},projectContacts=merged.projectContacts;
     const yy=String(new Date().getFullYear()).slice(-2),entries=await fsp.readdir(DATA_DIR).catch(()=>[]),nums=entries.filter(id=>new RegExp(`^${yy}\\d{3}$`).test(String(id))).map(Number),jobId=String(nums.length?Math.max(...nums)+1:Number(`${yy}001`)).padStart(5,"0"),protocol=row.protocol||{},contractAmount=Math.max(0,Number(body.contractAmount||0)),transcripts=(protocol.recordings||[]).map(r=>r.transcript).filter(Boolean).join("\n\n"),notes=[protocol.discussion,protocol.work,protocol.nextSteps,transcripts].filter(Boolean).join("\n\n");
     await ensureDir(path.join(DATA_DIR,jobId));
-    const jobName=String(`${customer} Â· ${row.title||"Auftrag"}`).slice(0,120);
+    const jobName=String(`${customer} · ${row.title||"Auftrag"}`).slice(0,120);
     await writeJobMeta(jobId,{name:jobName,status:row.target==="offer"?"Angebot":"Auftrag",street:location.street,houseNumber:location.houseNumber,postalCode:location.postalCode,city:location.city,addressExtra:location.addressExtra,contactName:customer,contactPhone,contactEmail,customerMaster,projectContacts,wwAddressId:String(customerMaster.wwAddressId||""),wwCustomerNumber:String(customerMaster.wwCustomerNumber||""),customerMasterStatus:customerMaster.wwAddressId?"linked":"pending_ww_create",contractAmount,startDate:row.target==="order"?startDate:"",notes:notes.slice(0,1000),intakeProtocol:protocol,intakeAppointment:row.appointment||task.appointment||null,intakeTimeline:Array.isArray(row.timeline)?row.timeline:[],sourceWorkflowId:row.id,sourceTaskId:row.taskId,createdAt:new Date().toISOString()});
     if(task.id){Object.assign(task,{jobId,jobName,address:address||location.formatted,contactName:customer,contactPhone,contactEmail,customerMaster,projectContacts});await fsp.writeFile(path.join(DATA_DIR,"_kristine","tasks.json"),JSON.stringify(taskRows,null,2),"utf8")}
-    if(row.target==="order"&&startDate&&employeeId){const assignmentPath=path.join(DATA_DIR,"_kristine","assignments.json"),assignments=await fsp.readFile(assignmentPath,"utf8").then(JSON.parse).catch(()=>[]);assignments.push({id:`a_${Date.now()}_workflow`,date:startDate,cardType:"arbeit",jobId,jobName,city:location.city,address:address||location.formatted,contactName:customer,contactPhone,employeeId,employeeName,from:"07:00",to:"",note:"Baustellenstart Â· aus Auftragsmappe"});await fsp.writeFile(assignmentPath,JSON.stringify(assignments,null,2),"utf8")}
-    const now=new Date().toISOString(),isOffer=row.target==="offer";Object.assign(row,{jobId,status:isOffer?"offer_job_created":"order_job_created",contractAmount,startDate:isOffer?"":startDate,startEmployeeId:isOffer?"":employeeId,startEmployeeName:isOffer?"":employeeName,updatedAt:now});row.timeline.push({type:isOffer?"offer_created":"job_created",label:isOffer?`Angebotsmappe #${jobId} angelegt`:`Baustellenmappe #${jobId} angelegt`,at:now});if(!isOffer&&startDate)row.timeline.push({type:"start_planned",label:`Start ${startDate}${employeeName?` Â· ${employeeName}`:""}`,at:now});await writeVisitWorkflows(rows);res.status(201).json({ok:true,jobId,workflow:row,needsStartAppointment:!isOffer&&!startDate});
+    if(row.target==="order"&&startDate&&employeeId){const assignmentPath=path.join(DATA_DIR,"_kristine","assignments.json"),assignments=await fsp.readFile(assignmentPath,"utf8").then(JSON.parse).catch(()=>[]);assignments.push({id:`a_${Date.now()}_workflow`,date:startDate,cardType:"arbeit",jobId,jobName,city:location.city,address:address||location.formatted,contactName:customer,contactPhone,employeeId,employeeName,from:"07:00",to:"",note:"Baustellenstart · aus Auftragsmappe"});await fsp.writeFile(assignmentPath,JSON.stringify(assignments,null,2),"utf8")}
+    const now=new Date().toISOString(),isOffer=row.target==="offer";Object.assign(row,{jobId,status:isOffer?"offer_job_created":"order_job_created",contractAmount,startDate:isOffer?"":startDate,startEmployeeId:isOffer?"":employeeId,startEmployeeName:isOffer?"":employeeName,updatedAt:now});row.timeline.push({type:isOffer?"offer_created":"job_created",label:isOffer?`Angebotsmappe #${jobId} angelegt`:`Baustellenmappe #${jobId} angelegt`,at:now});if(!isOffer&&startDate)row.timeline.push({type:"start_planned",label:`Start ${startDate}${employeeName?` · ${employeeName}`:""}`,at:now});await writeVisitWorkflows(rows);res.status(201).json({ok:true,jobId,workflow:row,needsStartAppointment:!isOffer&&!startDate});
   }catch(e){console.error("Create job from workflow failed",e);res.status(500).json({ok:false,error:String(e?.message||e)})}
 });
 
@@ -619,8 +619,8 @@ async function polishGermanTranscript(rawText) {
       {
         role: "system",
         content:
-          "Du bist Baustellen-Protokollant. Formuliere das folgende Transkript in sauberem, sachlichem Hochdeutsch, sinngemÃƒÂ¤ÃƒÅ¸, kurz und prÃƒÂ¤zise. " +
-          "Keine erfundenen Details. Entferne FÃƒÂ¼llwÃƒÂ¶rter. Wenn sinnvoll, verwende kurze SÃƒÂ¤tze. Keine Emojis.",
+          "Du bist Baustellen-Protokollant. Formuliere das folgende Transkript in sauberem, sachlichem Hochdeutsch, sinngemÃ¤ÃŸ, kurz und prÃ¤zise. " +
+          "Keine erfundenen Details. Entferne FÃ¼llwÃ¶rter. Wenn sinnvoll, verwende kurze SÃ¤tze. Keine Emojis.",
       },
       { role: "user", content: String(rawText || "") },
     ],
@@ -670,7 +670,7 @@ async function sendMailWithAttachment({ to, subject, text, filePath }) {
     });
     return info;
   } catch (e) {
-    console.error("Ã¢ÂÅ’ Mail send failed:", e?.message || e);
+    console.error("âŒ Mail send failed:", e?.message || e);
     return null;
   }
 }
@@ -684,7 +684,7 @@ async function sendMailWithLink({ to, subject, text, html }) {
     const info = await mailer.sendMail({ from: MAIL_FROM, to, subject, text, html });
     return info;
   } catch (e) {
-    console.error("Ã¢ÂÅ’ Mail send failed:", e?.message || e);
+    console.error("âŒ Mail send failed:", e?.message || e);
     return null;
   }
 }
@@ -795,10 +795,10 @@ async function buildPdfForJobDay(jobId, date, dayDir, outPdfPath) {
     page.drawText(`#${jobId}`, { x: 60, y: PAGE_H - 140, size: 24, font: fontBold });
     if (jobDisplayName) page.drawText(jobDisplayName, { x: 60, y: PAGE_H - 170, size: 20, font: fontBold, maxWidth: PAGE_W - 420 });
     page.drawText(`Datum: ${date}`, { x: 60, y: PAGE_H - 205, size: 16, font });
-    page.drawText(`EintrÃƒÂ¤ge: ${logs.length}`, { x: 60, y: PAGE_H - 235, size: 16, font });
+    page.drawText(`EintrÃ¤ge: ${logs.length}`, { x: 60, y: PAGE_H - 235, size: 16, font });
     page.drawText(`Fotos: ${imageFiles.length}`, { x: 60, y: PAGE_H - 265, size: 16, font });
 
-    page.drawText("Layout: Text/Transkripte seitenfÃƒÂ¼llend, danach Fotos (6 pro Seite)", {
+    page.drawText("Layout: Text/Transkripte seitenfÃ¼llend, danach Fotos (6 pro Seite)", {
       x: 60,
       y: 80,
       size: 12,
@@ -911,7 +911,7 @@ for (const entry of logs) {
     const titleH = 40;      // oben Titelbereich
     const captionH = 18;    // pro Kachel Caption
     const gridTop = 95;     // Abstand von oben (unter Headerlinie)
-    const gridBottom = 70;  // Abstand unten (ÃƒÂ¼ber Footerlinie)
+    const gridBottom = 70;  // Abstand unten (Ã¼ber Footerlinie)
 
     const usableW = PAGE_W - margin * 2 - gutter * (cols - 1);
     const usableH = (PAGE_H - gridTop - gridBottom) - gutter * (rows - 1);
@@ -921,7 +921,7 @@ for (const entry of logs) {
 
     const stamp = entry.raw?.timestamp ? stampDE(entry.raw.timestamp) : "";
 
-    // Seiten in 6er-BlÃƒÂ¶cken einbetten
+    // Seiten in 6er-BlÃ¶cken einbetten
     for (let start = 0; start < pageCount; start += 6) {
       const idxs = [];
       for (let k = start; k < Math.min(start + 6, pageCount); k++) idxs.push(k);
@@ -983,7 +983,7 @@ for (const entry of logs) {
           maxWidth: targetW,
         });
 
-        // optional: dÃƒÂ¼nner Rahmen
+        // optional: dÃ¼nner Rahmen
         page.drawRectangle({
           x: x0,
           y: yTop - captionH - targetH,
@@ -1137,7 +1137,7 @@ async function buildAkteForJob(jobId, outPdfPath) {
   const PAGE_H = 841.89;
 
   const days = (await listDaysForJob(jobId)).slice().sort(); // chronologisch
-  if (!days.length) throw new Error(`Keine Tage fÃƒÂ¼r #${jobId} gefunden`);
+  if (!days.length) throw new Error(`Keine Tage fÃ¼r #${jobId} gefunden`);
 
   const meta = await readJobMeta(jobId);
   const title = meta.name ? `${meta.name}` : `#${jobId}`;
@@ -1158,7 +1158,7 @@ async function buildAkteForJob(jobId, outPdfPath) {
     logoImg = null;
   }
 
-  // Tagesdaten vorbereiten: Tages-PDFs erzeugen, Seiten zÃƒÂ¤hlen, Statistiken sammeln
+  // Tagesdaten vorbereiten: Tages-PDFs erzeugen, Seiten zÃ¤hlen, Statistiken sammeln
   const dayInfos = [];
   const totalStats = { items: 0, images: 0, audio: 0, pdfs: 0 };
 
@@ -1189,7 +1189,7 @@ async function buildAkteForJob(jobId, outPdfPath) {
     dayInfos.push({ day, dayDir, stats, dayPdfPath, pageCount });
   }
 
-  if (!dayInfos.length) throw new Error(`Keine lesbaren Bautage fÃƒÂ¼r #${jobId} gefunden`);
+  if (!dayInfos.length) throw new Error(`Keine lesbaren Bautage fÃ¼r #${jobId} gefunden`);
 
   // Inhaltsverzeichnis-Seiten berechnen
   const tocRowsPerPage = 26;
@@ -1272,7 +1272,7 @@ async function buildAkteForJob(jobId, outPdfPath) {
     for (let i = start; i < end; i++) {
       const info = dayInfos[i];
       const rowNo = i + 1;
-      const label = `${String(rowNo).padStart(2, "0")}.  ${shortDateDE(info.day)}  Ã‚Â·  ${info.stats.images} Fotos  Ã‚Â·  ${info.stats.pdfs} PDF  Ã‚Â·  ${info.stats.audio} Audio`;
+      const label = `${String(rowNo).padStart(2, "0")}.  ${shortDateDE(info.day)}  Â·  ${info.stats.images} Fotos  Â·  ${info.stats.pdfs} PDF  Â·  ${info.stats.audio} Audio`;
       page.drawText(label, { x: 80, y, size: 13, font, maxWidth: PAGE_W - 230 });
       page.drawText(`Seite ${info.startPage}`, { x: PAGE_W - 175, y, size: 13, font });
       page.drawLine({ start: { x: 80, y: y - 7 }, end: { x: PAGE_W - 80, y: y - 7 }, thickness: 0.5, color: rgb(0.92,0.92,0.92) });
@@ -1293,7 +1293,7 @@ async function buildAkteForJob(jobId, outPdfPath) {
       page.drawText(formatDateLongDE(info.day), { x: 60, y: center, size: 42, font: fontBold, maxWidth: PAGE_W - 120 });
       page.drawText(title, { x: 60, y: center - 45, size: 18, font, maxWidth: PAGE_W - 120 });
       drawRule(page, center - 75, 0.72);
-      page.drawText(`${info.stats.images} Fotos  Ã‚Â·  ${info.stats.pdfs} PDF  Ã‚Â·  ${info.stats.audio} Audio  Ã‚Â·  ${info.stats.items} EintrÃƒÂ¤ge`, {
+      page.drawText(`${info.stats.images} Fotos  Â·  ${info.stats.pdfs} PDF  Â·  ${info.stats.audio} Audio  Â·  ${info.stats.items} EintrÃ¤ge`, {
         x: 60, y: center - 118, size: 14, font, color: rgb(0.25,0.25,0.25),
       });
     }
@@ -1305,21 +1305,21 @@ async function buildAkteForJob(jobId, outPdfPath) {
       copied.forEach((p) => akte.addPage(p));
     } catch (e) {
       const page = akte.addPage([PAGE_W, PAGE_H]);
-      page.drawText(`Fehler beim EinfÃƒÂ¼gen des Tagesprotokolls ${info.day}`, { x: 60, y: PAGE_H - 90, size: 18, font: fontBold });
+      page.drawText(`Fehler beim EinfÃ¼gen des Tagesprotokolls ${info.day}`, { x: 60, y: PAGE_H - 90, size: 18, font: fontBold });
       page.drawText(String(e?.message || e), { x: 60, y: PAGE_H - 130, size: 12, font, maxWidth: PAGE_W - 120 });
     }
   }
 
-  // Abschlussseite / GesamtÃƒÂ¼bersicht
+  // Abschlussseite / GesamtÃ¼bersicht
   {
     const page = akte.addPage([PAGE_W, PAGE_H]);
-    page.drawText("GesamtÃƒÂ¼bersicht", { x: 60, y: PAGE_H - 90, size: 32, font: fontBold });
+    page.drawText("GesamtÃ¼bersicht", { x: 60, y: PAGE_H - 90, size: 32, font: fontBold });
     drawRule(page, PAGE_H - 110, 0.82);
     page.drawText(title, { x: 60, y: PAGE_H - 150, size: 20, font: fontBold, maxWidth: PAGE_W - 120 });
 
     const rows = [
       ["Bautage", String(dayInfos.length)],
-      ["EintrÃƒÂ¤ge", String(totalStats.items)],
+      ["EintrÃ¤ge", String(totalStats.items)],
       ["Fotos", String(totalStats.images)],
       ["Dokumente/PDF", String(totalStats.pdfs)],
       ["Audio/Transkripte", String(totalStats.audio)],
@@ -1338,7 +1338,7 @@ async function buildAkteForJob(jobId, outPdfPath) {
     drawLogo(page);
   }
 
-  // Kopf-/FuÃƒÅ¸zeilen und Seitenzahlen
+  // Kopf-/FuÃŸzeilen und Seitenzahlen
   const pages = akte.getPages();
   const total = pages.length;
   for (let i = 0; i < total; i++) {
@@ -1383,18 +1383,18 @@ async function triggerPdfForJobDay({ jobId, date, to }) {
   const built = await buildPdfForJobDay(jobId, date, dayDir, outPdf);
 
   const meta = await readJobMeta(jobId);
-  const title = meta.name ? `#${jobId} Ã¢â‚¬â€œ ${meta.name}` : `#${jobId}`;
+  const title = meta.name ? `#${jobId} â€“ ${meta.name}` : `#${jobId}`;
   const viewUrl = pdfUrlFor(jobId, date);
   const downloadUrl = pdfDownloadUrlFor(jobId, date);
-  const subject = `Baustellenprotokoll ${title} Ã¢â‚¬â€œ ${date}`;
+  const subject = `Baustellenprotokoll ${title} â€“ ${date}`;
   const body =
 `Baustellenprotokoll ${title} wurde erstellt.
 
 Datum: ${date}
 Seiten: ${built.pages}
-GrÃƒÂ¶ÃƒÅ¸e: ${fileSizeMB(built.bytes)}
+GrÃ¶ÃŸe: ${fileSizeMB(built.bytes)}
 
-PDF ÃƒÂ¶ffnen:
+PDF Ã¶ffnen:
 ${viewUrl}
 
 PDF herunterladen:
@@ -1402,8 +1402,8 @@ ${downloadUrl}
 `;
   const html = `
     <p>Baustellenprotokoll <b>${title}</b> wurde erstellt.</p>
-    <p>Datum: ${date}<br>Seiten: ${built.pages}<br>GrÃƒÂ¶ÃƒÅ¸e: ${fileSizeMB(built.bytes)}</p>
-    <p><a href="${viewUrl}">PDF ÃƒÂ¶ffnen</a></p>
+    <p>Datum: ${date}<br>Seiten: ${built.pages}<br>GrÃ¶ÃŸe: ${fileSizeMB(built.bytes)}</p>
+    <p><a href="${viewUrl}">PDF Ã¶ffnen</a></p>
     <p><a href="${downloadUrl}">PDF herunterladen</a></p>
   `;
 
@@ -1413,7 +1413,7 @@ ${downloadUrl}
 
 
 // ===================== KRISTINE =====================
-let kristine = null;  // Wird spÃƒÂ¤ter nach sendWhatsAppKristineReply initialisiert
+let kristine = null;  // Wird spÃ¤ter nach sendWhatsAppKristineReply initialisiert
 
 
 // ===================== KRISTOOL Preview =====================
@@ -1429,7 +1429,7 @@ app.get(["/kristool-preview", "/kristool-preview/"], (req, res) => {
 });
 
 // ===================== Base Routes =====================
-app.get("/", (_req, res) => { res.setHeader("Cache-Control", "no-store"); res.type("html").send('<!doctype html><html lang="de"><meta charset="utf-8"><title>KRISTINE</title><body><h1>KRISTINE</h1><p>FÃ¼r den Verwaltungszugang ist eine Anmeldung erforderlich.</p><a href="/anmelden">Sicher anmelden</a></body></html>'); });
+app.get("/", (_req, res) => { res.setHeader("Cache-Control", "no-store"); res.type("html").send('<!doctype html><html lang="de"><meta charset="utf-8"><title>KRISTINE</title><body><h1>KRISTINE</h1><p>Für den Verwaltungszugang ist eine Anmeldung erforderlich.</p><a href="/anmelden">Sicher anmelden</a></body></html>'); });
 
 app.get("/health", (req, res) =>
   res.json({
@@ -1459,7 +1459,7 @@ app.get("/webhook", (req, res) => {
 });
 
 
-// ===================== WhatsApp Ã¢â€ â€™ Kristine =====================
+// ===================== WhatsApp â†’ Kristine =====================
 function normalizePhone(value) {
   return String(value || "").replace(/\D/g, "");
 }
@@ -1579,7 +1579,7 @@ async function saveEmployeeReviewMedia({ msg, employee, date, sender }) {
     try {
       await sendWhatsAppKristineReply({
         to: normalizeWhatsAppRecipient(CHEF_PHONE),
-        reply: ["ðŸ“¸ Foto-Nachtrag auf fertige Baustelle", `ðŸ‘· ${employee.name}`, `ðŸ—ï¸ #${job.jobId}${job.jobName ? ` Â· ${job.jobName}` : ""}`, `ðŸ“… ${date} Â· ${time}`, media.caption ? `â„¹ï¸ ${media.caption}` : ""].filter(Boolean).join("\n"),
+        reply: ["📸 Foto-Nachtrag auf fertige Baustelle", `👷 ${employee.name}`, `🏗️ #${job.jobId}${job.jobName ? ` · ${job.jobName}` : ""}`, `📅 ${date} · ${time}`, media.caption ? `ℹ️ ${media.caption}` : ""].filter(Boolean).join("\n"),
       });
     } catch (error) { console.error("Nachtragsfoto-Mitteilung fehlgeschlagen:", error?.message || error); }
   }
@@ -1593,7 +1593,7 @@ async function employeeFromWhatsAppSender(sender) {
   return employees.find((employee) => {
     const phone = normalizePhone(employee.phone);
     if (!phone) return false;
-    // Meta liefert ÃƒÂ¼blicherweise ohne fÃƒÂ¼hrendes +. Auch lokale 0/0043-Schreibweisen tolerieren.
+    // Meta liefert Ã¼blicherweise ohne fÃ¼hrendes +. Auch lokale 0/0043-Schreibweisen tolerieren.
     return phone === wanted || phone.endsWith(wanted) || wanted.endsWith(phone);
   }) || null;
 }
@@ -1621,7 +1621,7 @@ function cleanWhatsAppButtons(buttons) {
       return { id, title };
     }
 
-    // Bisherige Variante bleibt vollstÃ¤ndig kompatibel
+    // Bisherige Variante bleibt vollständig kompatibel
     const label = String(button || "").trim().slice(0, 20);
     let id = `kristine_${index}`;
     const lower = label.toLowerCase();
@@ -1659,14 +1659,14 @@ async function sendWhatsAppKristineReply({ phoneNumberId, to, reply, buttons = [
     throw new Error("WhatsApp phone_number_id fehlt: weder Parameter, Render-ENV noch gespeicherte Webhook-ID vorhanden");
   }
   const recipient = normalizeWhatsAppRecipient(to);
-  if (!recipient) throw new Error("WhatsApp-EmpfÃƒÂ¤nger fehlt");
+  if (!recipient) throw new Error("WhatsApp-EmpfÃ¤nger fehlt");
 
   const kgoLink = includeGoLink ? await kristineGoLinkForWhatsAppRecipient(to) : "";
 
 const replyWithKgo = kgoLink
   ? `${String(reply || "").trim()}
 
-Weiter in KRISTINE Go â†’
+Weiter in KRISTINE Go →
 ${kgoLink}`
   : String(reply || "");
 
@@ -1702,7 +1702,7 @@ ${kgoLink}`
           action: {
             name: "cta_url",
             parameters: {
-              display_text: "KRISTINE Go Ã¶ffnen",
+              display_text: "KRISTINE Go öffnen",
               url: kgoLink,
             },
           },
@@ -1720,7 +1720,7 @@ ${kgoLink}`
       };
 
   const endpoint = `https://graph.facebook.com/v22.0/${encodeURIComponent(senderId)}/messages`;
-  console.log("Ã°Å¸â€œÂ¨ WhatsApp API request", {
+  console.log("ðŸ“¨ WhatsApp API request", {
     senderIdTail: senderId.slice(-6),
     recipientTail: recipient.slice(-6),
     type: payload.type,
@@ -1741,7 +1741,7 @@ ${kgoLink}`
 
   if (!response.ok) {
     const metaError = responseJson?.error || {};
-    console.error("Ã¢ÂÅ’ WhatsApp API response", {
+    console.error("âŒ WhatsApp API response", {
       status: response.status,
       code: metaError.code || null,
       subcode: metaError.error_subcode || null,
@@ -1759,7 +1759,7 @@ ${kgoLink}`
     throw error;
   }
 
-  console.log("Ã¢Å“â€¦ WhatsApp API accepted", {
+  console.log("âœ… WhatsApp API accepted", {
     messageId: responseJson?.messages?.[0]?.id || "unbekannt",
     recipientTail: recipient.slice(-6),
     payloadType: payload.type,
@@ -1792,7 +1792,7 @@ ${kgoLink}`
       action: {
         name: "cta_url",
         parameters: {
-          display_text: "KRISTINE Go Ã¶ffnen",
+          display_text: "KRISTINE Go öffnen",
           url: kgoLink,
         },
       },
@@ -1816,7 +1816,7 @@ ${kgoLink}`
   return responseJson;
 }
 
-console.log("Ã°Å¸â€œÂ¡ WhatsApp-Sender-Konfiguration", {
+console.log("ðŸ“¡ WhatsApp-Sender-Konfiguration", {
   envConfigured: Boolean(KRISTINE_PHONE_NUMBER_ID),
   rememberedConfigured: Boolean(LAST_WHATSAPP_PHONE_NUMBER_ID),
   senderIdTail: getActiveKristinePhoneNumberId().slice(-6) || "fehlt",
@@ -1872,7 +1872,7 @@ const kristineOutlook = installOutlookCalendar(app, {
   adminToken: ADMIN_TOKEN,
   logger: console,
 });
-console.log("âœ… KRISTINE Outlook-Kalender registriert");
+console.log("✅ KRISTINE Outlook-Kalender registriert");
 // Direct cutover: KRISTERMIN owns booking; Outlook is the calendar integration.
 // eTermin is an archive source only, never a runtime dependency.
 if (process.env.KRISTERMIN_PORTAL_ENABLED === "true") {
@@ -1950,7 +1950,7 @@ app.get("/admin/api/whatsapp/delivery", async (req, res) => {
     console.error("WHATSAPP_AUDIT_READ_FAILED",{
       code:typeof error?.code==="string" ? error.code : "ERROR",
     });
-    res.status(500).json({ok:false,error:"Zustellkontrolle derzeit nicht verfÃ¼gbar"});
+    res.status(500).json({ok:false,error:"Zustellkontrolle derzeit nicht verfügbar"});
   }
 });
 
@@ -1997,8 +1997,8 @@ app.post("/webhook", async (req, res) => {
 
       // Chef-Szenen ohne Zeiterfassung. Exakte Chefnummer und WhatsApp-Text.
       // Ist ein Meta-App-Secret vorhanden, wird die ORIGINAL-Webhooksignatur
-      // geprÃ¼ft. Ohne Secret ist IMMER ein per WhatsApp zugestellter Einmalcode
-      // erforderlich, bevor ein lokaler TÃ¼rbefehl mÃ¶glich wird.
+      // geprüft. Ohne Secret ist IMMER ein per WhatsApp zugestellter Einmalcode
+      // erforderlich, bevor ein lokaler Türbefehl möglich wird.
       if (msg.type === "text" && !protocolSite && !PROTOCOL_START_PENDING[sender]) {
         const sceneAction = alexWhatsAppScenes.parseCommand(textOrCaption);
         const confirmation = alexWhatsAppScenes.parseConfirmation(textOrCaption);
@@ -2029,23 +2029,23 @@ app.post("/webhook", async (req, res) => {
                 : await alexWhatsAppScenes.challenge(base);
             if (result.status!=="duplicate") {
               const reply=result.status==="challenge"
-                ? "ðŸ” Alex "+(sceneAction==="arrive"?"kommt":"geht")+
-                  ": Zur sicheren TÃ¼rsteuerung bitte innerhalb von 2 Minuten exakt antworten:\nAlex freigeben "+result.code+
-                  "\n\nNoch keine TÃ¼r- oder Lichtschaltung ausgelÃ¶st."
+                ? "🔐 Alex "+(sceneAction==="arrive"?"kommt":"geht")+
+                  ": Zur sicheren Türsteuerung bitte innerhalb von 2 Minuten exakt antworten:\nAlex freigeben "+result.code+
+                  "\n\nNoch keine Tür- oder Lichtschaltung ausgelöst."
                 :result.status==="queued"
-                  ? "ðŸšª Alex "+(result.action==="arrive"?"kommt":"geht")+
-                    ": bestÃ¤tigt und an die lokale GebÃ¤udesteuerung Ã¼bergeben. AusfÃ¼hrung noch NICHT bestÃ¤tigt."
+                  ? "🚪 Alex "+(result.action==="arrive"?"kommt":"geht")+
+                    ": bestätigt und an die lokale Gebäudesteuerung übergeben. Ausführung noch NICHT bestätigt."
                 :result.status==="offline"
-                  ? "âš ï¸ GebÃ¤udesteuerung derzeit offline. Keine TÃ¼r- oder Lichtschaltung ausgelÃ¶st."
+                  ? "⚠️ Gebäudesteuerung derzeit offline. Keine Tür- oder Lichtschaltung ausgelöst."
                 :result.status==="busy"
-                  ? "âš ï¸ Ein GebÃ¤udebefehl wartet bereits. Bitte zuerst dessen BestÃ¤tigung abwarten."
+                  ? "⚠️ Ein Gebäudebefehl wartet bereits. Bitte zuerst dessen Bestätigung abwarten."
                 :result.status==="stale"
-                  ? "âš ï¸ WhatsApp-Nachricht zu alt. Aus SicherheitsgrÃ¼nden keine Schaltung. Bitte erneut senden."
+                  ? "⚠️ WhatsApp-Nachricht zu alt. Aus Sicherheitsgründen keine Schaltung. Bitte erneut senden."
                 :result.status==="invalid_code"
-                  ? "âš ï¸ Sicherheitscode falsch. Keine TÃ¼rschaltung."
+                  ? "⚠️ Sicherheitscode falsch. Keine Türschaltung."
                 :result.status==="no_challenge"
-                  ? "âš ï¸ Keine gÃ¼ltige BestÃ¤tigung offen. Bitte zuerst â€žAlex kommtâ€œ oder â€žAlex gehtâ€œ senden."
-                : "âš ï¸ GebÃ¤udebefehl nicht angenommen. Bitte eine neue Nachricht senden.";
+                  ? "⚠️ Keine gültige Bestätigung offen. Bitte zuerst „Alex kommt“ oder „Alex geht“ senden."
+                : "⚠️ Gebäudebefehl nicht angenommen. Bitte eine neue Nachricht senden.";
               await sendWhatsAppKristineReply({
                 phoneNumberId,to:sender,reply,buttons:[],includeGoLink:false,
               });
@@ -2053,21 +2053,21 @@ app.post("/webhook", async (req, res) => {
           } catch(error) {
             console.error("ALEX_SCENE_QUEUE_FAILED",String(error?.message||error).slice(0,180));
             try{await sendWhatsAppKristineReply({phoneNumberId,to:sender,
-              reply:"âš ï¸ GebÃ¤udebefehl konnte nicht sicher Ã¼bernommen werden. Keine AusfÃ¼hrung bestÃ¤tigt.",
+              reply:"⚠️ Gebäudebefehl konnte nicht sicher übernommen werden. Keine Ausführung bestätigt.",
               buttons:[],includeGoLink:false});}catch{}
           }
           continue;
         }
       }
 
-      // Chefmodus: Nur "proto" startet den gefÃƒÂ¼hrten Baustellenprotokoll-Dialog.
+      // Chefmodus: Nur "proto" startet den gefÃ¼hrten Baustellenprotokoll-Dialog.
       if (!protocolSite && msg.type === "text" && protocolAllowed && isProtocolCommand(textOrCaption)) {
         PROTOCOL_START_PENDING[sender] = { startedAt: Date.now() };
         try {
           await sendWhatsAppKristineReply({
             phoneNumberId,
             to: sender,
-            reply: "Ã°Å¸â€œÂ Baustellenprotokoll starten.\nFÃƒÂ¼r welche Baustelle ist das Protokoll?\nBitte Name oder Baustellennummer schreiben. Mit Ã¢â‚¬Å¡abbrechenÃ¢â‚¬Ëœ beenden."
+            reply: "ðŸ“ Baustellenprotokoll starten.\nFÃ¼r welche Baustelle ist das Protokoll?\nBitte Name oder Baustellennummer schreiben. Mit â€šabbrechenâ€˜ beenden."
           });
         } catch {}
         continue;
@@ -2080,14 +2080,14 @@ app.post("/webhook", async (req, res) => {
 
         if (["abbruch", "abbrechen", "stopp", "stop"].includes(lowerAnswer)) {
           delete PROTOCOL_START_PENDING[sender];
-          try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "Ã¢Å“â€¦ Protokollstart abgebrochen. Es wurde nichts gespeichert." }); } catch {}
+          try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "âœ… Protokollstart abgebrochen. Es wurde nichts gespeichert." }); } catch {}
           continue;
         }
 
         // "suchen" startet bewusst eine neue Suche. Niemals als Baustellenname interpretieren.
         if (["suchen", "suche"].includes(lowerAnswer)) {
           pending.lastQuery = "";
-          try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "Ã°Å¸â€Å½ Bitte Baustellenname oder Baustellennummer schreiben. Mit Ã¢â‚¬Å¡abbruchÃ¢â‚¬Ëœ beenden." }); } catch {}
+          try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "ðŸ”Ž Bitte Baustellenname oder Baustellennummer schreiben. Mit â€šabbruchâ€˜ beenden." }); } catch {}
           continue;
         }
 
@@ -2097,7 +2097,7 @@ app.post("/webhook", async (req, res) => {
         const newMatch = answer.match(/^neu(?:e baustelle)?(?:\s+(.+))?$/i);
         if (newMatch) createName = String(newMatch[1] || pending.lastQuery || "").trim();
         if (newMatch && !createName) {
-          try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "Ã¢Å¾â€¢ Wie soll die neue Baustelle heiÃƒÅ¸en? Bitte Name oder Baustellennummer schreiben. Mit Ã¢â‚¬Å¡abbruchÃ¢â‚¬Ëœ beenden." }); } catch {}
+          try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "âž• Wie soll die neue Baustelle heiÃŸen? Bitte Name oder Baustellennummer schreiben. Mit â€šabbruchâ€˜ beenden." }); } catch {}
           pending.createNext = true;
           continue;
         }
@@ -2117,7 +2117,7 @@ app.post("/webhook", async (req, res) => {
           try {
             await sendWhatsAppKristineReply({
               phoneNumberId, to: sender,
-              reply: `Ã¢Å“â€¦ Neue Baustelle Ã¢â‚¬Å¾${createName}Ã¢â‚¬Å“ angelegt.\nÃ°Å¸â€œÂ Baustellenprotokoll gestartet.\nDu kannst jetzt Texte, Fotos, Audios und PDFs senden. Mit Ã¢â‚¬Å¡pdfÃ¢â‚¬Ëœ abschlieÃƒÅ¸en oder mit Ã¢â‚¬Å¡abbruchÃ¢â‚¬Ëœ ohne PDF beenden.`
+              reply: `âœ… Neue Baustelle â€ž${createName}â€œ angelegt.\nðŸ“ Baustellenprotokoll gestartet.\nDu kannst jetzt Texte, Fotos, Audios und PDFs senden. Mit â€špdfâ€˜ abschlieÃŸen oder mit â€šabbruchâ€˜ ohne PDF beenden.`
             });
           } catch {}
           continue;
@@ -2133,7 +2133,7 @@ app.post("/webhook", async (req, res) => {
           try {
             await sendWhatsAppKristineReply({
               phoneNumberId, to: sender,
-              reply: `Ã¢Å“â€¦ Baustelle Ã¢â‚¬Å¾${selected.name}Ã¢â‚¬Å“ gefunden.\nÃ°Å¸â€œÂ Baustellenprotokoll gestartet.\nDu kannst jetzt Texte, Fotos, Audios und PDFs senden. Mit Ã¢â‚¬Å¡pdfÃ¢â‚¬Ëœ abschlieÃƒÅ¸en oder mit Ã¢â‚¬Å¡abbruchÃ¢â‚¬Ëœ ohne PDF beenden.`
+              reply: `âœ… Baustelle â€ž${selected.name}â€œ gefunden.\nðŸ“ Baustellenprotokoll gestartet.\nDu kannst jetzt Texte, Fotos, Audios und PDFs senden. Mit â€špdfâ€˜ abschlieÃŸen oder mit â€šabbruchâ€˜ ohne PDF beenden.`
             });
           } catch {}
           continue;
@@ -2145,7 +2145,7 @@ app.post("/webhook", async (req, res) => {
           try {
             await sendWhatsAppKristineReply({
               phoneNumberId, to: sender,
-              reply: `Ã¢Å¡Â Ã¯Â¸Â Keine eindeutige Baustelle fÃƒÂ¼r Ã¢â‚¬Å¾${answer}Ã¢â‚¬Å“.\nMÃƒÂ¶gliche Treffer:\n${choices}\n\nBitte den exakten Namen/die Nummer schreiben, Ã¢â‚¬Å¾suchenÃ¢â‚¬Å“ fÃƒÂ¼r eine neue Suche, Ã¢â‚¬Å¾neuÃ¢â‚¬Å“ zum Anlegen von Ã¢â‚¬Å¾${answer}Ã¢â‚¬Å“ oder Ã¢â‚¬Å¾abbruchÃ¢â‚¬Å“.`
+              reply: `âš ï¸ Keine eindeutige Baustelle fÃ¼r â€ž${answer}â€œ.\nMÃ¶gliche Treffer:\n${choices}\n\nBitte den exakten Namen/die Nummer schreiben, â€žsuchenâ€œ fÃ¼r eine neue Suche, â€žneuâ€œ zum Anlegen von â€ž${answer}â€œ oder â€žabbruchâ€œ.`
             });
           } catch {}
           continue;
@@ -2153,7 +2153,7 @@ app.post("/webhook", async (req, res) => {
         try {
           await sendWhatsAppKristineReply({
             phoneNumberId, to: sender,
-            reply: `Ã¢Å¡Â Ã¯Â¸Â Baustelle Ã¢â‚¬Å¾${answer}Ã¢â‚¬Å“ wurde nicht gefunden.\nAntworte mit:\nÃ¢â‚¬Â¢ Ã¢â‚¬Å¾neuÃ¢â‚¬Å“ Ã¢â‚¬â€œ Ã¢â‚¬Å¾${answer}Ã¢â‚¬Å“ neu anlegen\nÃ¢â‚¬Â¢ Ã¢â‚¬Å¾suchenÃ¢â‚¬Å“ Ã¢â‚¬â€œ anders suchen\nÃ¢â‚¬Â¢ Ã¢â‚¬Å¾abbruchÃ¢â‚¬Å“ Ã¢â‚¬â€œ beenden`
+            reply: `âš ï¸ Baustelle â€ž${answer}â€œ wurde nicht gefunden.\nAntworte mit:\nâ€¢ â€žneuâ€œ â€“ â€ž${answer}â€œ neu anlegen\nâ€¢ â€žsuchenâ€œ â€“ anders suchen\nâ€¢ â€žabbruchâ€œ â€“ beenden`
           });
         } catch {}
         continue;
@@ -2166,13 +2166,13 @@ app.post("/webhook", async (req, res) => {
           await sendWhatsAppKristineReply({
             phoneNumberId,
             to: sender,
-            reply: "Ã¢Å“â€¦ Baustellenprotokoll abgebrochen. Es wurde kein PDF erstellt. Kristine ist wieder im Mitarbeitermodus."
+            reply: "âœ… Baustellenprotokoll abgebrochen. Es wurde kein PDF erstellt. Kristine ist wieder im Mitarbeitermodus."
           });
         } catch {}
         continue;
       }
 
-      // 3) Im aktiven Protokollmodus wird "pdf" erzeugt und danach zurÃƒÂ¼ckgeschaltet.
+      // 3) Im aktiven Protokollmodus wird "pdf" erzeugt und danach zurÃ¼ckgeschaltet.
       if (protocolSite && msg.type === "text" && String(textOrCaption).trim().toLowerCase() === "pdf") {
         if (!isAllowedPdfSender(sender)) continue;
         try {
@@ -2181,17 +2181,17 @@ app.post("/webhook", async (req, res) => {
           await sendWhatsAppKristineReply({
             phoneNumberId,
             to: sender,
-            reply: `Ã¢Å“â€¦ PDF fÃƒÂ¼r ${protocolSite} erstellt.\nDer Protokollmodus ist beendet. Kristine ist wieder im Mitarbeitermodus.\n${result.downloadUrl || ""}`.trim()
+            reply: `âœ… PDF fÃ¼r ${protocolSite} erstellt.\nDer Protokollmodus ist beendet. Kristine ist wieder im Mitarbeitermodus.\n${result.downloadUrl || ""}`.trim()
           });
         } catch (e) {
-          console.error("Ã¢ÂÅ’ pdf command failed:", e?.message || e);
+          console.error("âŒ pdf command failed:", e?.message || e);
           try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: `PDF konnte nicht erstellt werden: ${String(e?.message || e)}` }); } catch {}
         }
         continue;
       }
 
       // 3) Medien bekannter Mitarbeiter werden IMMER im Tagesrapport gesichert.
-      // Beim Chef dÃƒÂ¼rfen sie bei aktivem Protokollmodus zusÃƒÂ¤tzlich ins Baustellenprotokoll laufen.
+      // Beim Chef dÃ¼rfen sie bei aktivem Protokollmodus zusÃ¤tzlich ins Baustellenprotokoll laufen.
       if (["image", "video"].includes(msg.type)) {
         const employee = await employeeFromWhatsAppSender(sender);
 
@@ -2199,33 +2199,33 @@ app.post("/webhook", async (req, res) => {
           try {
             const saved = await saveEmployeeReviewMedia({ msg, employee, date, sender });
 
-            // AuÃƒÅ¸erhalb des Chef-Protokollmodus ist die Verarbeitung hier abgeschlossen.
+            // AuÃŸerhalb des Chef-Protokollmodus ist die Verarbeitung hier abgeschlossen.
             if (!protocolSite) {
               const label = saved?.kind === "video" ? "Video" : "Foto";
               const site = saved?.job?.jobId
-                ? `#${saved.job.jobId}${saved.job.jobName ? " Ã‚Â· " + saved.job.jobName : ""}`
-                : "dem heutigen Tagesrapport zur BÃƒÂ¼roprÃƒÂ¼fung";
+                ? `#${saved.job.jobId}${saved.job.jobName ? " Â· " + saved.job.jobName : ""}`
+                : "dem heutigen Tagesrapport zur BÃ¼roprÃ¼fung";
 
               await sendWhatsAppKristineReply({
                 phoneNumberId,
                 to: sender,
-                reply: `Ã¢Å“â€¦ ${label} erhalten und ${site} zugeordnet.`
+                reply: `âœ… ${label} erhalten und ${site} zugeordnet.`
               });
 
               continue;
             }
 
             // Bei aktivem Chef-Protokollmodus bewusst NICHT continue:
-            // Das Medium wird danach zusÃƒÂ¤tzlich im Baustellenprotokoll gespeichert.
+            // Das Medium wird danach zusÃ¤tzlich im Baustellenprotokoll gespeichert.
           } catch (error) {
-            console.error("Ã¢ÂÅ’ Mitarbeiter-Medium konnte nicht gespeichert werden:", error?.message || error);
+            console.error("âŒ Mitarbeiter-Medium konnte nicht gespeichert werden:", error?.message || error);
 
             if (!protocolSite) {
               try {
                 await sendWhatsAppKristineReply({
                   phoneNumberId,
                   to: sender,
-                  reply: "Das Medium ist angekommen, konnte aber noch nicht eindeutig zugeordnet werden. Das BÃƒÂ¼ro erhÃƒÂ¤lt einen PrÃƒÂ¼fhinweis."
+                  reply: "Das Medium ist angekommen, konnte aber noch nicht eindeutig zugeordnet werden. Das BÃ¼ro erhÃ¤lt einen PrÃ¼fhinweis."
                 });
               } catch {}
 
@@ -2233,12 +2233,12 @@ app.post("/webhook", async (req, res) => {
             }
 
             // Im Chef-Protokollmodus trotzdem weiterlaufen, damit das Medium
-            // wenigstens im ausgewÃƒÂ¤hlten Baustellenprotokoll erhalten bleibt.
+            // wenigstens im ausgewÃ¤hlten Baustellenprotokoll erhalten bleibt.
           }
         }
       }
 
-      // 4) Nur auÃƒÅ¸erhalb des Protokollmodus arbeitet ein bekannter Mitarbeiter mit Kristine.
+      // 4) Nur auÃŸerhalb des Protokollmodus arbeitet ein bekannter Mitarbeiter mit Kristine.
       const kristineText = whatsappTextFromMessage(msg);
       if (!protocolSite && kristineText) {
         const employee = await employeeFromWhatsAppSender(sender);
@@ -2248,9 +2248,9 @@ app.post("/webhook", async (req, res) => {
             const lower = normalizedInput.toLowerCase();
 
             // Dialog der 07:00-Erinnerung
-            if (lower === "komme spÃƒÂ¤ter" || lower === "komme spaeter") {
+            if (lower === "komme spÃ¤ter" || lower === "komme spaeter") {
               LATE_TIME_PENDING[String(employee.id)] = date;
-              await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "Alles klar. Ab wann ungefÃƒÂ¤hr? Bitte z. B. 07:30 oder 08:00 schreiben." });
+              await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "Alles klar. Ab wann ungefÃ¤hr? Bitte z. B. 07:30 oder 08:00 schreiben." });
               continue;
             }
             if (LATE_TIME_PENDING[String(employee.id)] === date && /^([01]?\d|2[0-3]):[0-5]\d$/.test(normalizedInput)) {
@@ -2260,7 +2260,7 @@ app.post("/webhook", async (req, res) => {
               await ensureDir(path.dirname(p));
               await fsp.writeFile(p, JSON.stringify(rows, null, 2), "utf8");
               delete LATE_TIME_PENDING[String(employee.id)];
-              await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: `Danke. SpÃƒÂ¤terer Arbeitsbeginn ca. ${normalizedInput} ist eingetragen.` });
+              await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: `Danke. SpÃ¤terer Arbeitsbeginn ca. ${normalizedInput} ist eingetragen.` });
               continue;
             }
             if (lower === "heute nicht") {
@@ -2273,7 +2273,7 @@ app.post("/webhook", async (req, res) => {
               rows.push({ employeeId: employee.id, date, type: lower, hours: 7.8, updatedAt: new Date().toISOString() });
               await ensureDir(path.dirname(p));
               await fsp.writeFile(p, JSON.stringify(rows, null, 2), "utf8");
-              await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: `${normalizedInput} ist fÃƒÂ¼r heute mit 7,8 Sollstunden vorgemerkt. Das BÃƒÂ¼ro kann den Eintrag kontrollieren.` });
+              await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: `${normalizedInput} ist fÃ¼r heute mit 7,8 Sollstunden vorgemerkt. Das BÃ¼ro kann den Eintrag kontrollieren.` });
               continue;
             }
 
@@ -2293,15 +2293,15 @@ app.post("/webhook", async (req, res) => {
             const result = await kristine.handleMessage({ employeeId: employee.id, employeeName: employeeEverydayName(employee), text: normalizedInput, date });
             await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: result.reply, buttons: result.buttons });
           } catch (e) {
-            console.error("Ã¢ÂÅ’ Kristine WhatsApp failed:", e?.message || e);
+            console.error("âŒ Kristine WhatsApp failed:", e?.message || e);
             try { await sendWhatsAppKristineReply({ phoneNumberId, to: sender, reply: "Entschuldige, da hat bei mir gerade etwas nicht geklappt. Bitte versuche es gleich noch einmal." }); } catch {}
           }
           continue;
         }
       }
 
-      // Im Chef-Protokollmodus gilt ausschlieÃƒÅ¸lich die aktiv ausgewÃƒÂ¤hlte Baustelle.
-      // AuÃƒÅ¸erhalb bleibt die alte #/@-KompatibilitÃƒÂ¤t nur fÃƒÂ¼r unbekannte Absender erhalten.
+      // Im Chef-Protokollmodus gilt ausschlieÃŸlich die aktiv ausgewÃ¤hlte Baustelle.
+      // AuÃŸerhalb bleibt die alte #/@-KompatibilitÃ¤t nur fÃ¼r unbekannte Absender erhalten.
       let siteCode = jobAliases.canonical(protocolSite || parseSiteCodeFromText(textOrCaption) || "unknown");
 
       const dayDir = resolveDayDirForWrite(siteCode, date);
@@ -2424,7 +2424,7 @@ app.post("/webhook", async (req, res) => {
         }
       }
 
-      // Legacy-PDF-Trigger nur auÃƒÅ¸erhalb einer aktiven Protokollsitzung.
+      // Legacy-PDF-Trigger nur auÃŸerhalb einer aktiven Protokollsitzung.
       if (!protocolSite && msg.type === "text" && isPdfCommand(textOrCaption)) {
         if (!isAllowedPdfSender(sender)) continue;
 
@@ -2438,12 +2438,12 @@ app.post("/webhook", async (req, res) => {
         try {
           await triggerPdfForJobDay({ jobId, date, to });
         } catch (e) {
-          console.error("Ã¢ÂÅ’ pdf command failed:", e?.message || e);
+          console.error("âŒ pdf command failed:", e?.message || e);
         }
       }
     }
   } catch (e) {
-    console.error("Ã¢ÂÅ’ webhook error:", e?.message || e);
+    console.error("âŒ webhook error:", e?.message || e);
   }
 });
 
@@ -2458,7 +2458,7 @@ app.get("/admin/test-mail", async (req, res) => {
       from: MAIL_FROM,
       to,
       subject: "Testmail (SMTP)",
-      text: "Wenn du das liest, passt SMTP Ã¢Å“â€¦",
+      text: "Wenn du das liest, passt SMTP âœ…",
     });
     res.json({ ok: true, messageId: info.messageId });
   } catch (e) {
@@ -2489,7 +2489,7 @@ app.get("/admin/check-logo", async (req, res) => {
       sizeBytes: st.size,
       extension: ext,
       isPngSignature: isPng,
-      note: isPng ? "PNG erkannt Ã¢Å“â€¦" : "Nicht-PNG oder PNG-Signatur fehlt (empfohlen: PNG)",
+      note: isPng ? "PNG erkannt âœ…" : "Nicht-PNG oder PNG-Signatur fehlt (empfohlen: PNG)",
     });
   } catch (e) {
     res.status(404).json({
@@ -2525,8 +2525,8 @@ app.get("/admin/run-daily", async (req, res) => {
       const built = await buildPdfForJobDay(jobId, date, dayDir, outPdf);
 
       const meta = await readJobMeta(jobId);
-      const title = meta.name ? `#${jobId} Ã¢â‚¬â€œ ${meta.name}` : `#${jobId}`;
-      const subject = `Baustellenprotokoll ${title} Ã¢â‚¬â€œ ${date}`;
+      const title = meta.name ? `#${jobId} â€“ ${meta.name}` : `#${jobId}`;
+      const subject = `Baustellenprotokoll ${title} â€“ ${date}`;
       const viewUrl = pdfUrlFor(jobId, date);
       const downloadUrl = pdfDownloadUrlFor(jobId, date);
       const text =
@@ -2534,9 +2534,9 @@ app.get("/admin/run-daily", async (req, res) => {
 
 Datum: ${date}
 Seiten: ${built.pages}
-GrÃƒÂ¶ÃƒÅ¸e: ${fileSizeMB(built.bytes)}
+GrÃ¶ÃŸe: ${fileSizeMB(built.bytes)}
 
-PDF ÃƒÂ¶ffnen:
+PDF Ã¶ffnen:
 ${viewUrl}
 
 PDF herunterladen:
@@ -2544,8 +2544,8 @@ ${downloadUrl}
 `;
       const html = `
         <p>Baustellenprotokoll <b>${title}</b> wurde erstellt.</p>
-        <p>Datum: ${date}<br>Seiten: ${built.pages}<br>GrÃƒÂ¶ÃƒÅ¸e: ${fileSizeMB(built.bytes)}</p>
-        <p><a href="${viewUrl}">PDF ÃƒÂ¶ffnen</a></p>
+        <p>Datum: ${date}<br>Seiten: ${built.pages}<br>GrÃ¶ÃŸe: ${fileSizeMB(built.bytes)}</p>
+        <p><a href="${viewUrl}">PDF Ã¶ffnen</a></p>
         <p><a href="${downloadUrl}">PDF herunterladen</a></p>
       `;
 
@@ -2736,7 +2736,7 @@ async function readJobMeta(jobId) {
       name: String(meta.name || "").trim(),
       favorite: !!meta.favorite,
       notes: String(meta.notes || "").trim(),
-      status: ["Angebot", "Angebot â€“ abgelehnt", "Auftrag", "Laufend", "Fertig â€“ nicht abgerechnet", "Geschlossen"].includes(meta.status) ? meta.status : "Angebot",
+      status: ["Angebot", "Angebot – abgelehnt", "Auftrag", "Laufend", "Fertig – nicht abgerechnet", "Geschlossen"].includes(meta.status) ? meta.status : "Angebot",
       towerBillingHidden: !!meta.towerBillingHidden,
       offerFollowUpAt: cleanOperationalDate(meta.offerFollowUpAt),
       offerRejectedAt: cleanOperationalDate(meta.offerRejectedAt),
@@ -2819,7 +2819,7 @@ async function writeJobMeta(jobId, patch) {
     name: String(patch.name ?? existing.name ?? "").trim().slice(0, 120),
     notes: String(patch.notes ?? existing.notes ?? "").trim().slice(0, 1000),
     favorite: !!(patch.favorite ?? existing.favorite),
-    status: ["Angebot", "Angebot â€“ abgelehnt", "Auftrag", "Laufend", "Fertig â€“ nicht abgerechnet", "Geschlossen"].includes(patch.status ?? existing.status) ? (patch.status ?? existing.status) : "Angebot",
+    status: ["Angebot", "Angebot – abgelehnt", "Auftrag", "Laufend", "Fertig – nicht abgerechnet", "Geschlossen"].includes(patch.status ?? existing.status) ? (patch.status ?? existing.status) : "Angebot",
     towerBillingHidden: !!(patch.towerBillingHidden ?? existing.towerBillingHidden),
     offerFollowUpAt: cleanOperationalDate(patch.offerFollowUpAt ?? existing.offerFollowUpAt),
     offerRejectedAt: cleanOperationalDate(patch.offerRejectedAt ?? existing.offerRejectedAt),
@@ -2906,8 +2906,8 @@ async function removeEmptyParentsAfterDay(jobId, day) {
 }
 
 async function deleteGeneratedPdfsForJob(jobId) {
-  // Wenn der Baustellenname geÃƒÂ¤ndert wird, lÃƒÂ¶schen wir nur die automatisch erzeugten
-  // Protokoll-PDFs. Originale WhatsApp-PDFs bleiben erhalten. Beim nÃƒÂ¤chsten Ãƒâ€“ffnen
+  // Wenn der Baustellenname geÃ¤ndert wird, lÃ¶schen wir nur die automatisch erzeugten
+  // Protokoll-PDFs. Originale WhatsApp-PDFs bleiben erhalten. Beim nÃ¤chsten Ã–ffnen
   // wird das Protokoll mit dem aktuellen Namen neu erzeugt.
   const base = path.join(DATA_DIR, String(jobId));
   if (!fs.existsSync(base)) return 0;
@@ -2950,7 +2950,7 @@ async function mergeDirectoryContents(srcDir, destDir) {
       continue;
     }
 
-    // log.jsonl wird zusammengefÃƒÂ¼hrt; dadurch bleiben alle EintrÃƒÂ¤ge chronologisch auswertbar.
+    // log.jsonl wird zusammengefÃ¼hrt; dadurch bleiben alle EintrÃ¤ge chronologisch auswertbar.
     if (ent.name === "log.jsonl") {
       const add = await fsp.readFile(src, "utf8").catch(() => "");
       if (add) await fsp.appendFile(dest, add.endsWith("\n") ? add : add + "\n", "utf8").catch(() => {});
@@ -2958,7 +2958,7 @@ async function mergeDirectoryContents(srcDir, destDir) {
       continue;
     }
 
-    // .meta.json: Ziel-Meta bleibt fÃƒÂ¼hrend. Falls Ziel keinen Namen hat, ÃƒÂ¼bernehmen wir den Quell-Namen.
+    // .meta.json: Ziel-Meta bleibt fÃ¼hrend. Falls Ziel keinen Namen hat, Ã¼bernehmen wir den Quell-Namen.
     if (ent.name === ".meta.json") {
       try {
         const targetMeta = JSON.parse(await fsp.readFile(dest, "utf8"));
@@ -2973,7 +2973,7 @@ async function mergeDirectoryContents(srcDir, destDir) {
       continue;
     }
 
-    // Bei Namenskollision Originale nicht ÃƒÂ¼berschreiben.
+    // Bei Namenskollision Originale nicht Ã¼berschreiben.
     const ext = path.extname(ent.name);
     const base = path.basename(ent.name, ext);
     let candidate;
@@ -3100,7 +3100,7 @@ function calculateJobBudget(meta, defaultBillingRate = 0, hours = {}, acceptedTa
   };
 }
 
-// Admin API: nÃƒÂ¤chste regulÃƒÂ¤re Baustellennummer (JJ + 3-stellig)
+// Admin API: nÃ¤chste regulÃ¤re Baustellennummer (JJ + 3-stellig)
 app.get("/admin/api/contact-master", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   try {
@@ -3135,8 +3135,8 @@ app.post("/admin/api/jobs", async (req, res) => {
     if (!name) return res.status(400).json({ ok: false, error: "Baustellenname fehlt." });
 
     let jobId = String(body.jobId || "").trim() || jobIdFromName(name);
-    if (await collectionStore.reserved(jobId)) return res.status(409).json({ ok: false, error: "Diese Nummer gehÃ¶rt zu einer Sammelmappe." });
-    if (!isSafeJobId(jobId)) return res.status(400).json({ ok: false, error: "UngÃƒÂ¼ltige Baustellennummer. Erlaubt sind Buchstaben, Zahlen, _ und -." });
+    if (await collectionStore.reserved(jobId)) return res.status(409).json({ ok: false, error: "Diese Nummer gehört zu einer Sammelmappe." });
+    if (!isSafeJobId(jobId)) return res.status(400).json({ ok: false, error: "UngÃ¼ltige Baustellennummer. Erlaubt sind Buchstaben, Zahlen, _ und -." });
     if (fs.existsSync(path.join(DATA_DIR, jobId))) return res.status(409).json({ ok: false, error: `Baustelle #${jobId} existiert bereits.` });
 
     await ensureDir(path.join(DATA_DIR, jobId));
@@ -3473,8 +3473,8 @@ app.put("/admin/api/job/:jobId/collection", async (req, res) => {
     const collection = await collectionStore.save({ jobId: req.params.jobId, memberJobIds: req.body?.memberJobIds });
     await appendJobHistory(collection.mainJobId, {
       type: "collection_updated",
-      title: collection.active ? `Sammelmappe ${collection.id} aktualisiert` : `Sammelmappe ${collection.id} aufgelÃ¶st`,
-      detail: `Hauptakte: ${collection.mainJobId} Â· Einzelakten: ${collection.memberJobIds.join(", ")}`,
+      title: collection.active ? `Sammelmappe ${collection.id} aktualisiert` : `Sammelmappe ${collection.id} aufgelöst`,
+      detail: `Hauptakte: ${collection.mainJobId} · Einzelakten: ${collection.memberJobIds.join(", ")}`,
       source: "KRISTINE Sammelmappe", data: collection,
     }).catch(error => console.error("COLLECTION_HISTORY failed:", error.message));
     res.json({ ok: true, jobId: collection.mainJobId, collectionId: collection.id, collectionMemberJobIds: collection.memberJobIds, collection });
@@ -3497,7 +3497,7 @@ app.put("/admin/api/sammelmappe/:id/status", async (req, res) => {
     }
     const members = await Promise.all(definition.memberJobIds.map(async jobId => ({ ...await readJobMeta(jobId), jobId })));
     const [collection] = collectionCatalog(members, [definition]);
-    await appendJobHistory(definition.mainJobId, { type: "collection_status_updated", title: `Status der Sammelmappe ${definition.id} geÃ¤ndert`, detail: definition.statusOverride || `Automatisch aus Einzelakten: ${collection.status}`, source: "KRISTINE Sammelmappe" }).catch(error => console.error("COLLECTION_HISTORY failed:", error.message));
+    await appendJobHistory(definition.mainJobId, { type: "collection_status_updated", title: `Status der Sammelmappe ${definition.id} geändert`, detail: definition.statusOverride || `Automatisch aus Einzelakten: ${collection.status}`, source: "KRISTINE Sammelmappe" }).catch(error => console.error("COLLECTION_HISTORY failed:", error.message));
     res.json({ ok: true, status: collection.status, statusOverride: collection.statusOverride, automaticStatus: collection.automaticStatus, statusUpdatedAt: collection.statusUpdatedAt });
   } catch (error) { res.status(error.status || 500).json({ ok: false, error: String(error?.message || error) }); }
 });
@@ -3531,7 +3531,7 @@ async function persistOrderSchedule(jobId, value, options = {}) {
   await writeJobMeta(jobId, patch);
   return schedule;
 }
-function orderScheduleActor(req, fallback = "Alex / BÃ¼ro") {
+function orderScheduleActor(req, fallback = "Alex / Büro") {
   if (req.kristineActor) return { id:req.kristineActor.id, name:req.kristineActor.name };
   return { id:String(req?.headers?.["x-krista-user-id"] || "admin").slice(0, 100), name:String(req?.headers?.["x-krista-user-name"] || fallback).slice(0, 160) };
 }
@@ -3540,7 +3540,7 @@ async function selectedOrderEmployees(employeeIds) {
   if (!ids.length) return [];
   const employees = await readEmployees();
   const selected = ids.map(id => employees.find(row => String(row.id || row.employeeId || "") === id)).filter(Boolean).map(row => ({ id:String(row.id || row.employeeId), name:String(row.name || row.employeeName || row.id) }));
-  if (selected.length !== ids.length) throw Object.assign(new Error("Mindestens ein ausgewÃ¤hlter Mitarbeiter ist nicht mehr im Personalstamm."), { status:400 });
+  if (selected.length !== ids.length) throw Object.assign(new Error("Mindestens ein ausgewählter Mitarbeiter ist nicht mehr im Personalstamm."), { status:400 });
   return selected;
 }
 async function replaceOrderScheduleAssignments(jobId, rows) {
@@ -3562,8 +3562,8 @@ async function sendOrderScheduleNotice(jobId, schedule, kind) {
   const proposal=kind==="proposal",date=proposal?schedule.proposedDate:schedule.confirmedDate,from=proposal?schedule.proposedFrom:schedule.confirmedFrom,to=proposal?schedule.proposedTo:schedule.confirmedTo;
   return customerNotifications.publish(jobId,{
     key:`schedule:${kind}:${schedule.revision}:${date}:${from}:${to}`,audience:"customer",
-    title:proposal?"Neuer Terminvorschlag":schedule.requestedDate===date?"Ihr Terminwunsch wurde bestÃ¤tigt":"Ihr Auftragstermin wurde bestÃ¤tigt",
-    text:`${formatOrderScheduleDate(date)}, ${from}â€“${to} Uhr.\n${proposal?"Bitte bestÃ¤tigen Sie den Termin in Ihrer Projektakte.":"Dieser Termin ist verbindlich bestÃ¤tigt."}`,
+    title:proposal?"Neuer Terminvorschlag":schedule.requestedDate===date?"Ihr Terminwunsch wurde bestätigt":"Ihr Auftragstermin wurde bestätigt",
+    text:`${formatOrderScheduleDate(date)}, ${from}–${to} Uhr.\n${proposal?"Bitte bestätigen Sie den Termin in Ihrer Projektakte.":"Dieser Termin ist verbindlich bestätigt."}`,
   });
 }
 
@@ -3571,7 +3571,7 @@ async function recordOrderScheduleRequest(jobId, date, actor = {}, source = "off
   return serializedOrderSchedule(async () => {
     const current = await readOrderSchedule(jobId), schedule = requestSchedule(current, { jobId, date, actor, source });
     await persistOrderSchedule(jobId, schedule);
-    await appendJobHistory(jobId, { type:"order_schedule_requested", title:`Terminwunsch ${formatOrderScheduleDate(schedule.requestedDate)} erfasst`, detail:"Noch nicht bestÃ¤tigt und noch nicht fix eingeplant.", source:source === "customer" ? "Kundenportal" : "KRISTINE Auftrag", data:{ requestedDate:schedule.requestedDate } });
+    await appendJobHistory(jobId, { type:"order_schedule_requested", title:`Terminwunsch ${formatOrderScheduleDate(schedule.requestedDate)} erfasst`, detail:"Noch nicht bestätigt und noch nicht fix eingeplant.", source:source === "customer" ? "Kundenportal" : "KRISTINE Auftrag", data:{ requestedDate:schedule.requestedDate } });
     return schedule;
   });
 }
@@ -3579,8 +3579,8 @@ async function confirmOrderScheduleForJob(jobId, input = {}, options = {}) {
   return serializedOrderSchedule(async () => {
     const current = await readOrderSchedule(jobId);
     if (current.status === "confirmed") return current;
-    const meta = await readJobMeta(jobId), employees = await selectedOrderEmployees(input.employeeIds), date = cleanOrderScheduleDate(input.date || current.proposedDate || current.requestedDate), from = String(input.from || current.proposedFrom || "07:00"), to = String(input.to || current.proposedTo || "17:00"), actor = input.actor || { id:"admin", name:"Alex / BÃ¼ro" };
-    if (!date) throw Object.assign(new Error("Bitte einen gÃ¼ltigen Termin auswÃ¤hlen."), { status:400 });
+    const meta = await readJobMeta(jobId), employees = await selectedOrderEmployees(input.employeeIds), date = cleanOrderScheduleDate(input.date || current.proposedDate || current.requestedDate), from = String(input.from || current.proposedFrom || "07:00"), to = String(input.to || current.proposedTo || "17:00"), actor = input.actor || { id:"admin", name:"Alex / Büro" };
+    if (!date) throw Object.assign(new Error("Bitte einen gültigen Termin auswählen."), { status:400 });
     const planning = buildPlanningAssignments({ jobId, job:meta, date, from, to, employees, scheduleRevision:current.revision + 1 });
     await replaceOrderScheduleAssignments(jobId, planning);
     // Auftragstermine stehen genau einmal im gemeinsamen KRISTINE-Kalender.
@@ -3588,7 +3588,7 @@ async function confirmOrderScheduleForJob(jobId, input = {}, options = {}) {
     // persoenlichem Outlook-Kalender erzeugen.
     let schedule = confirmSchedule(current, { date, from, to, employees, assignments:planning, appointment:null, actor, customerConfirmedAt:options.customerConfirmedAt || null });
     await persistOrderSchedule(jobId, schedule, { startDate:date });
-    await appendJobHistory(jobId, { type:"order_schedule_confirmed", title:`Auftragstermin ${formatOrderScheduleDate(date)} bestÃ¤tigt`, detail:`${from}â€“${to} Uhr Â· ${employees.length ? employees.map(row => row.name).join(", ") : "Mitarbeitereinteilung noch offen"} Â· im gemeinsamen KRISTINE-Kalender vorgemerkt`, source:options.customerConfirmedAt ? "Kundenportal" : "KRISTINE Auftrag", data:{ date, from, to, employeeIds:employees.map(row => row.id), appointmentId:schedule.appointmentId } });
+    await appendJobHistory(jobId, { type:"order_schedule_confirmed", title:`Auftragstermin ${formatOrderScheduleDate(date)} bestätigt`, detail:`${from}–${to} Uhr · ${employees.length ? employees.map(row => row.name).join(", ") : "Mitarbeitereinteilung noch offen"} · im gemeinsamen KRISTINE-Kalender vorgemerkt`, source:options.customerConfirmedAt ? "Kundenportal" : "KRISTINE Auftrag", data:{ date, from, to, employeeIds:employees.map(row => row.id), appointmentId:schedule.appointmentId } });
     if (options.notifyCustomer !== false) {
       schedule = { ...schedule, notification:await sendOrderScheduleNotice(jobId, schedule, "confirmation") };
       await persistOrderSchedule(jobId, schedule, { startDate:date });
@@ -3598,10 +3598,10 @@ async function confirmOrderScheduleForJob(jobId, input = {}, options = {}) {
 }
 async function proposeOrderScheduleForJob(jobId, input = {}) {
   return serializedOrderSchedule(async () => {
-    const current = await readOrderSchedule(jobId), employees = await selectedOrderEmployees(input.employeeIds), actor = input.actor || { id:"admin", name:"Alex / BÃ¼ro" };
+    const current = await readOrderSchedule(jobId), employees = await selectedOrderEmployees(input.employeeIds), actor = input.actor || { id:"admin", name:"Alex / Büro" };
     let schedule = proposeSchedule(current, { date:input.date, from:input.from, to:input.to, employees, actor });
     await persistOrderSchedule(jobId, schedule);
-    await appendJobHistory(jobId, { type:"order_schedule_proposed", title:`Alternativtermin ${formatOrderScheduleDate(schedule.proposedDate)} vorgeschlagen`, detail:`${schedule.proposedFrom}â€“${schedule.proposedTo} Uhr Â· KundenbestÃ¤tigung offen`, source:"KRISTINE Auftrag", data:{ date:schedule.proposedDate, from:schedule.proposedFrom, to:schedule.proposedTo } });
+    await appendJobHistory(jobId, { type:"order_schedule_proposed", title:`Alternativtermin ${formatOrderScheduleDate(schedule.proposedDate)} vorgeschlagen`, detail:`${schedule.proposedFrom}–${schedule.proposedTo} Uhr · Kundenbestätigung offen`, source:"KRISTINE Auftrag", data:{ date:schedule.proposedDate, from:schedule.proposedFrom, to:schedule.proposedTo } });
     schedule = { ...schedule, notification:await sendOrderScheduleNotice(jobId, schedule, "proposal") };
     await persistOrderSchedule(jobId, schedule);
     return schedule;
@@ -3613,13 +3613,13 @@ async function respondToOrderScheduleProposal({ jobId, confirmed, comment = "", 
   const actor = { id:"customer-portal", name:String(customerName || "Kunde").slice(0, 160) }, at = new Date().toISOString();
   if (confirmed) {
     const schedule=await confirmOrderScheduleForJob(jobId,{date:current.proposedDate,from:current.proposedFrom,to:current.proposedTo,employeeIds:current.employees.map(row=>row.id),actor},{customerConfirmedAt:at,notifyCustomer:false});
-    await customerNotifications.publish(jobId,{key:`customer-schedule:${current.revision}:confirmed`,audience:"office",title:"Kunde hat den Terminvorschlag bestÃ¤tigt",text:`${actor.name}: ${formatOrderScheduleDate(schedule.confirmedDate)}, ${schedule.confirmedFrom}â€“${schedule.confirmedTo} Uhr.`});
+    await customerNotifications.publish(jobId,{key:`customer-schedule:${current.revision}:confirmed`,audience:"office",title:"Kunde hat den Terminvorschlag bestätigt",text:`${actor.name}: ${formatOrderScheduleDate(schedule.confirmedDate)}, ${schedule.confirmedFrom}–${schedule.confirmedTo} Uhr.`});
     return schedule;
   }
   return serializedOrderSchedule(async () => {
     const latest = await readOrderSchedule(jobId), schedule = declineProposal(latest, { comment, at, actor });
     await persistOrderSchedule(jobId, schedule);
-    await appendJobHistory(jobId, { type:"order_schedule_proposal_declined", title:"Kunde hat den Alternativtermin nicht bestÃ¤tigt", detail:schedule.customerResponse || "Kunde bittet um weitere Abstimmung.", source:"Kundenportal", data:{ proposedDate:schedule.proposedDate } });
+    await appendJobHistory(jobId, { type:"order_schedule_proposal_declined", title:"Kunde hat den Alternativtermin nicht bestätigt", detail:schedule.customerResponse || "Kunde bittet um weitere Abstimmung.", source:"Kundenportal", data:{ proposedDate:schedule.proposedDate } });
     await customerNotifications.publish(jobId,{key:`customer-schedule:${current.revision}:declined`,audience:"office",title:"Kunde bittet um einen anderen Termin",text:`${actor.name}: ${schedule.customerResponse}`});
     return schedule;
   });
@@ -3643,14 +3643,14 @@ function sanitizeOfferCalculationNote(value) {
 const offerCounterPath=path.join(DATA_DIR,"_kristine","offer-number-counter.json");let offerNumberQueue=Promise.resolve();
 const offerSupplierDocsDir=path.join(DATA_DIR,"_kristine","supplier-offers");
 function safeSupplierQuote(v){const q=v&&typeof v==="object"?v:{};return {documentId:/^[a-f0-9-]{36}$/.test(String(q.documentId||""))?q.documentId:"",filename:String(q.filename||"").slice(0,200),supplier:String(q.supplier||"").slice(0,160),quoteNumber:String(q.quoteNumber||"").slice(0,100),orderNumber:String(q.orderNumber||"").slice(0,100),quoteDate:/^\d{4}-\d{2}-\d{2}$/.test(String(q.quoteDate||""))?q.quoteDate:"",purchasePrice:Math.max(0,Math.min(10000000,Number(q.purchasePrice)||0)),priceUnit:String(q.priceUnit||"Stk").slice(0,25),notes:String(q.notes||"").slice(0,500),documents:(Array.isArray(q.documents)?q.documents:[]).slice(0,30).map(item=>({documentId:/^[a-f0-9-]{36}$/.test(String(item?.documentId||""))?String(item.documentId):"",filename:String(item?.filename||"").slice(0,200),category:["Angebot","Technisches Merkblatt","Sicherheitsdatenblatt","Sonstiges"].includes(String(item?.category||""))?String(item.category):"Sonstiges"})).filter(item=>item.documentId)}}
-app.post("/admin/api/offer-supplier-document",express.raw({type:["application/pdf","image/png","image/jpeg","application/octet-stream"],limit:"20mb"}),async(req,res)=>{if(!requireAdmin(req,res))return;try{const data=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0),pdf=data.subarray(0,5).toString("ascii")==="%PDF-",jpg=data[0]===255&&data[1]===216&&data[2]===255,png=data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));if(data.length<50||!pdf&&!jpg&&!png)return res.status(400).json({ok:false,error:"Bitte eine PDF-, PNG- oder JPG-Datei hochladen."});const id=crypto.randomUUID(),ext=pdf?"pdf":jpg?"jpg":"png",name=`${id}.${ext}`,filename=String(req.headers["x-original-filename"]||`Lieferantenangebot.${ext}`).slice(0,200);await ensureDir(offerSupplierDocsDir);await fsp.writeFile(path.join(offerSupplierDocsDir,name),data,{flag:"wx"});const suggestions={};if(pdf){try{const {PDFParse}=require("pdf-parse"),parser=new PDFParse({data:new Uint8Array(data)});try{const out=await parser.getText(),txt=String(out.text||"").slice(0,100000);const match=txt.match(/(?:Angebots(?:nummer|nr\.?|nummer:)|Offert(?:nummer|nr\.?)|Quote\s*(?:No\.?|#))\s*[:#-]?\s*([A-Z0-9/-]{3,35})/i);if(match)suggestions.quoteNumber=match[1];const prices=[...txt.matchAll(/(?:EUR|â‚¬)\s*([0-9][0-9.,]{0,16})|([0-9][0-9.,]{0,16})\s*(?:EUR|â‚¬)/g)].slice(0,30).map(m=>m[1]||m[2]);suggestions.priceCandidates=[...new Set(prices)].slice(0,12)}finally{await parser.destroy()}}catch(error){suggestions.notice="PDF-Text konnte nicht automatisch gelesen werden. Angaben bitte manuell prÃ¼fen."}}res.status(201).json({ok:true,document:{documentId:id,filename},suggestions})}catch(e){res.status(500).json({ok:false,error:String(e.message||e)})}});
+app.post("/admin/api/offer-supplier-document",express.raw({type:["application/pdf","image/png","image/jpeg","application/octet-stream"],limit:"20mb"}),async(req,res)=>{if(!requireAdmin(req,res))return;try{const data=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0),pdf=data.subarray(0,5).toString("ascii")==="%PDF-",jpg=data[0]===255&&data[1]===216&&data[2]===255,png=data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));if(data.length<50||!pdf&&!jpg&&!png)return res.status(400).json({ok:false,error:"Bitte eine PDF-, PNG- oder JPG-Datei hochladen."});const id=crypto.randomUUID(),ext=pdf?"pdf":jpg?"jpg":"png",name=`${id}.${ext}`,filename=String(req.headers["x-original-filename"]||`Lieferantenangebot.${ext}`).slice(0,200);await ensureDir(offerSupplierDocsDir);await fsp.writeFile(path.join(offerSupplierDocsDir,name),data,{flag:"wx"});const suggestions={};if(pdf){try{const {PDFParse}=require("pdf-parse"),parser=new PDFParse({data:new Uint8Array(data)});try{const out=await parser.getText(),txt=String(out.text||"").slice(0,100000);const match=txt.match(/(?:Angebots(?:nummer|nr\.?|nummer:)|Offert(?:nummer|nr\.?)|Quote\s*(?:No\.?|#))\s*[:#-]?\s*([A-Z0-9/-]{3,35})/i);if(match)suggestions.quoteNumber=match[1];const prices=[...txt.matchAll(/(?:EUR|€)\s*([0-9][0-9.,]{0,16})|([0-9][0-9.,]{0,16})\s*(?:EUR|€)/g)].slice(0,30).map(m=>m[1]||m[2]);suggestions.priceCandidates=[...new Set(prices)].slice(0,12)}finally{await parser.destroy()}}catch(error){suggestions.notice="PDF-Text konnte nicht automatisch gelesen werden. Angaben bitte manuell prüfen."}}res.status(201).json({ok:true,document:{documentId:id,filename},suggestions})}catch(e){res.status(500).json({ok:false,error:String(e.message||e)})}});
 app.get("/admin/api/offer-supplier-document/:id",async(req,res)=>{if(!requireAdmin(req,res))return;const id=String(req.params.id||"");if(!/^[a-f0-9-]{36}$/.test(id))return res.status(400).end();try{const names=await fsp.readdir(offerSupplierDocsDir),name=names.find(n=>n.startsWith(id+".")&&/\.(pdf|jpg|png)$/.test(n));if(!name)return res.status(404).end();res.setHeader("Cache-Control","private, no-store");res.type(name.endsWith(".pdf")?"application/pdf":name.endsWith(".jpg")?"image/jpeg":"image/png");res.sendFile(path.join(offerSupplierDocsDir,name))}catch{res.status(404).end()}});
-app.get("/admin/api/offer-supplier-document/:id/text",async(req,res)=>{if(!requireAdmin(req,res))return;const id=String(req.params.id||"");if(!/^[a-f0-9-]{36}$/.test(id))return res.status(400).json({ok:false,error:"UngÃ¼ltige Dokument-ID."});try{const filepath=path.join(offerSupplierDocsDir,id+".pdf"),data=await fsp.readFile(filepath);const {PDFParse}=require("pdf-parse"),parser=new PDFParse({data:new Uint8Array(data)});try{const output=await parser.getText();res.json({ok:true,text:String(output.text||"").slice(0,120000)})}finally{await parser.destroy()}}catch(error){res.status(422).json({ok:false,error:"PDF-Text nicht lesbar. Ã–ffne das Original-PDF und Ã¼bernimm die gewÃ¼nschten Positionen manuell."})}});
-app.get("/admin/api/offer-supplier-document/:id/positions",async(req,res)=>{if(!requireAdmin(req,res))return;const id=String(req.params.id||"");if(!/^[a-f0-9-]{36}$/.test(id))return res.status(400).json({ok:false,error:"UngÃ¼ltige Dokument-ID"});try{const buffer=await fsp.readFile(path.join(offerSupplierDocsDir,id+".pdf")),{PDFParse}=require("pdf-parse"),parser=new PDFParse({data:new Uint8Array(buffer)});let text="";try{const output=await parser.getText();text=String(output.text||"")}finally{await parser.destroy()}const {parse}=require("./supplier-quote-position-parser"),positions=parse(text);res.json({ok:true,positions,parsedLineCount:text.split(/\r?\n/).length,notice:positions.length?"Erkannte Zeilen bitte prÃ¼fen; Preise werden nicht automatisch Ã¼bernommen.":"Keine eindeutigen Positionen erkannt. Ãœber die Tabelle kannst du manuell Artikel erfassen."})}catch(error){res.status(422).json({ok:false,error:"PDF konnte nicht automatisch ausgewertet werden. Bitte Positionen manuell erfassen."})}});
+app.get("/admin/api/offer-supplier-document/:id/text",async(req,res)=>{if(!requireAdmin(req,res))return;const id=String(req.params.id||"");if(!/^[a-f0-9-]{36}$/.test(id))return res.status(400).json({ok:false,error:"Ungültige Dokument-ID."});try{const filepath=path.join(offerSupplierDocsDir,id+".pdf"),data=await fsp.readFile(filepath);const {PDFParse}=require("pdf-parse"),parser=new PDFParse({data:new Uint8Array(data)});try{const output=await parser.getText();res.json({ok:true,text:String(output.text||"").slice(0,120000)})}finally{await parser.destroy()}}catch(error){res.status(422).json({ok:false,error:"PDF-Text nicht lesbar. Öffne das Original-PDF und übernimm die gewünschten Positionen manuell."})}});
+app.get("/admin/api/offer-supplier-document/:id/positions",async(req,res)=>{if(!requireAdmin(req,res))return;const id=String(req.params.id||"");if(!/^[a-f0-9-]{36}$/.test(id))return res.status(400).json({ok:false,error:"Ungültige Dokument-ID"});try{const buffer=await fsp.readFile(path.join(offerSupplierDocsDir,id+".pdf")),{PDFParse}=require("pdf-parse"),parser=new PDFParse({data:new Uint8Array(buffer)});let text="";try{const output=await parser.getText();text=String(output.text||"")}finally{await parser.destroy()}const {parse}=require("./supplier-quote-position-parser"),positions=parse(text);res.json({ok:true,positions,parsedLineCount:text.split(/\r?\n/).length,notice:positions.length?"Erkannte Zeilen bitte prüfen; Preise werden nicht automatisch übernommen.":"Keine eindeutigen Positionen erkannt. Über die Tabelle kannst du manuell Artikel erfassen."})}catch(error){res.status(422).json({ok:false,error:"PDF konnte nicht automatisch ausgewertet werden. Bitte Positionen manuell erfassen."})}});
 app.post("/admin/api/offer-inquiry", express.raw({ type: "application/octet-stream", limit: "20mb" }), async (req, res) => {
   if (!requireAdmin(req, res)) return;
   if (!Buffer.isBuffer(req.body) || !req.body.length) {
-    return res.status(400).json({ ok: false, error: "Bitte eine Outlook-Datei (.msg) oder eine ONLV-Datei auswÃ¤hlen." });
+    return res.status(400).json({ ok: false, error: "Bitte eine Outlook-Datei (.msg) oder eine ONLV-Datei auswählen." });
   }
   try {
     res.set("Cache-Control", "private, no-store");
@@ -3664,9 +3664,9 @@ app.post("/admin/api/offer-inquiry", express.raw({ type: "application/octet-stre
 const offerPositionTemplatesPath=path.join(DATA_DIR,"_kristine","offer-position-templates.json");
 app.get("/admin/api/offer-position-templates",async(req,res)=>{if(!requireAdmin(req,res))return;const templates=await fsp.readFile(offerPositionTemplatesPath,"utf8").then(JSON.parse).catch(()=>[]);res.json({ok:true,templates:Array.isArray(templates)?templates:[]})});
 app.post("/admin/api/offer-position-templates",async(req,res)=>{if(!requireAdmin(req,res))return;try{const body=req.body||{},text=String(body.text||"").trim().slice(0,1000),group=String(body.group||"Allgemein").trim().slice(0,120)||"Allgemein";if(!text)return res.status(400).json({ok:false,error:"Leistungstext fehlt."});await ensureDir(path.dirname(offerPositionTemplatesPath));const templates=await fsp.readFile(offerPositionTemplatesPath,"utf8").then(JSON.parse).catch(()=>[]),template={id:`op_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`,group,text,unit:String(body.unit||"PA").trim().slice(0,20)||"PA",unitPrice:Math.max(0,Number(body.unitPrice||0)),workSteps:(Array.isArray(body.workSteps)?body.workSteps:[]).slice(0,50).map(x=>({text:String(x.text||"").slice(0,200),minutes:Math.max(0,Number(x.minutes||0))})),materials:(Array.isArray(body.materials)?body.materials:[]).slice(0,50).map(x=>({name:String(x.name||"").slice(0,240),unit:String(x.unit||"").slice(0,30),unitPrice:Math.max(0,Number(x.unitPrice||0)),consumption:Math.max(0,Number(x.consumption||0)),materialId:String(x.materialId||"").slice(0,120),sourceQuote:{documentId:/^[a-f0-9-]{36}$/.test(String(x.sourceQuote?.documentId||""))?String(x.sourceQuote.documentId):"",filename:String(x.sourceQuote?.filename||"").slice(0,200),reference:String(x.sourceQuote?.reference||"").slice(0,250)}})),crewSize:Math.max(1,Math.min(100,Math.round(Number(body.crewSize||1)))),laborHoursPerUnit:Math.max(0,Number(body.laborHoursPerUnit||0)),hourlyRate:Math.max(0,Number(body.hourlyRate??75)),materialCostPerUnit:Math.max(0,Number(body.materialCostPerUnit)||0),materialMarkupPct:Number(body.materialMarkupPct||0),adjustmentPct:Number(body.adjustmentPct||0),supplierQuote:safeSupplierQuote(body.supplierQuote),createdAt:new Date().toISOString()};templates.push(template);await fsp.writeFile(offerPositionTemplatesPath,JSON.stringify(templates.slice(-1000),null,2),"utf8");res.status(201).json({ok:true,template})}catch(e){res.status(500).json({ok:false,error:String(e?.message||e)})}});
-app.put("/admin/api/offer-position-templates/:id",async(req,res)=>{if(!requireAdmin(req,res))return;try{const id=String(req.params.id||"");if(!/^op_[0-9]+_[a-f0-9]+$/.test(id))return res.status(400).json({ok:false,error:"UngÃƒÂ¼ltige Positionsvorlage."});const rows=await fsp.readFile(offerPositionTemplatesPath,"utf8").then(JSON.parse).catch(()=>[]),index=rows.findIndex(item=>item.id===id);if(index<0)return res.status(404).json({ok:false,error:"Position wurde nicht gefunden."});const body=req.body||{},old=rows[index];const text=String(body.text||"").trim().slice(0,1000);if(!text)return res.status(400).json({ok:false,error:"Leistungstext fehlt."});const template={...old,group:String(body.group||old.group||"Allgemein").slice(0,120),text,unit:String(body.unit||"PA").slice(0,20),unitPrice:Math.max(0,Number(body.unitPrice||0)),workSteps:(Array.isArray(body.workSteps)?body.workSteps:[]).slice(0,50).map(x=>({text:String(x.text||"").slice(0,200),minutes:Math.max(0,Number(x.minutes)||0)})),materials:(Array.isArray(body.materials)?body.materials:[]).slice(0,50).map(x=>({name:String(x.name||"").slice(0,240),unit:String(x.unit||"").slice(0,30),unitPrice:Math.max(0,Number(x.unitPrice)||0),consumption:Math.max(0,Number(x.consumption)||0),materialId:String(x.materialId||"").slice(0,120),sourceQuote:{documentId:/^[a-f0-9-]{36}$/.test(String(x.sourceQuote?.documentId||""))?String(x.sourceQuote.documentId):"",filename:String(x.sourceQuote?.filename||"").slice(0,200),reference:String(x.sourceQuote?.reference||"").slice(0,250)}})),crewSize:Math.max(1,Math.min(100,Math.round(Number(body.crewSize||1)))),laborHoursPerUnit:Math.max(0,Number(body.laborHoursPerUnit)||0),hourlyRate:Math.max(0,Number(body.hourlyRate)||75),materialMarkupPct:Number(body.materialMarkupPct)||0,adjustmentPct:Number(body.adjustmentPct)||0,supplierQuote:safeSupplierQuote(body.supplierQuote),updatedAt:new Date().toISOString()};rows[index]=template;await fsp.writeFile(offerPositionTemplatesPath,JSON.stringify(rows,null,2),"utf8");res.json({ok:true,template})}catch(e){res.status(500).json({ok:false,error:String(e.message||e)})}});
+app.put("/admin/api/offer-position-templates/:id",async(req,res)=>{if(!requireAdmin(req,res))return;try{const id=String(req.params.id||"");if(!/^op_[0-9]+_[a-f0-9]+$/.test(id))return res.status(400).json({ok:false,error:"UngÃ¼ltige Positionsvorlage."});const rows=await fsp.readFile(offerPositionTemplatesPath,"utf8").then(JSON.parse).catch(()=>[]),index=rows.findIndex(item=>item.id===id);if(index<0)return res.status(404).json({ok:false,error:"Position wurde nicht gefunden."});const body=req.body||{},old=rows[index];const text=String(body.text||"").trim().slice(0,1000);if(!text)return res.status(400).json({ok:false,error:"Leistungstext fehlt."});const template={...old,group:String(body.group||old.group||"Allgemein").slice(0,120),text,unit:String(body.unit||"PA").slice(0,20),unitPrice:Math.max(0,Number(body.unitPrice||0)),workSteps:(Array.isArray(body.workSteps)?body.workSteps:[]).slice(0,50).map(x=>({text:String(x.text||"").slice(0,200),minutes:Math.max(0,Number(x.minutes)||0)})),materials:(Array.isArray(body.materials)?body.materials:[]).slice(0,50).map(x=>({name:String(x.name||"").slice(0,240),unit:String(x.unit||"").slice(0,30),unitPrice:Math.max(0,Number(x.unitPrice)||0),consumption:Math.max(0,Number(x.consumption)||0),materialId:String(x.materialId||"").slice(0,120),sourceQuote:{documentId:/^[a-f0-9-]{36}$/.test(String(x.sourceQuote?.documentId||""))?String(x.sourceQuote.documentId):"",filename:String(x.sourceQuote?.filename||"").slice(0,200),reference:String(x.sourceQuote?.reference||"").slice(0,250)}})),crewSize:Math.max(1,Math.min(100,Math.round(Number(body.crewSize||1)))),laborHoursPerUnit:Math.max(0,Number(body.laborHoursPerUnit)||0),hourlyRate:Math.max(0,Number(body.hourlyRate)||75),materialMarkupPct:Number(body.materialMarkupPct)||0,adjustmentPct:Number(body.adjustmentPct)||0,supplierQuote:safeSupplierQuote(body.supplierQuote),updatedAt:new Date().toISOString()};rows[index]=template;await fsp.writeFile(offerPositionTemplatesPath,JSON.stringify(rows,null,2),"utf8");res.json({ok:true,template})}catch(e){res.status(500).json({ok:false,error:String(e.message||e)})}});
 function offerNumberPrefix(){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Vienna",year:"2-digit",month:"2-digit"}).formatToParts(new Date()),year=parts.find(x=>x.type==="year")?.value||String(new Date().getFullYear()).slice(-2),month=parts.find(x=>x.type==="month")?.value||String(new Date().getMonth()+1).padStart(2,"0");return year+month}
-async function nextOfferNumber(){let release;const previous=offerNumberQueue;offerNumberQueue=new Promise(resolve=>release=resolve);await previous;try{await ensureDir(path.dirname(offerCounterPath));const counters=await fsp.readFile(offerCounterPath,"utf8").then(JSON.parse).catch(()=>({})),prefix=offerNumberPrefix(),next=Math.max(0,Number(counters[prefix]||0))+1;if(next>999)throw new Error(`Angebotsnummernkreis ${prefix} ist ausgeschÃ¶pft.`);counters[prefix]=next;await fsp.writeFile(offerCounterPath,JSON.stringify(counters,null,2),"utf8");return `${prefix}${String(next).padStart(3,"0")}`}finally{release()}}
+async function nextOfferNumber(){let release;const previous=offerNumberQueue;offerNumberQueue=new Promise(resolve=>release=resolve);await previous;try{await ensureDir(path.dirname(offerCounterPath));const counters=await fsp.readFile(offerCounterPath,"utf8").then(JSON.parse).catch(()=>({})),prefix=offerNumberPrefix(),next=Math.max(0,Number(counters[prefix]||0))+1;if(next>999)throw new Error(`Angebotsnummernkreis ${prefix} ist ausgeschöpft.`);counters[prefix]=next;await fsp.writeFile(offerCounterPath,JSON.stringify(counters,null,2),"utf8");return `${prefix}${String(next).padStart(3,"0")}`}finally{release()}}
 app.get("/admin/api/job/:jobId/offer-draft", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});
@@ -3677,7 +3677,7 @@ app.put("/admin/api/job/:jobId/offer-draft", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   try{
     const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});
-    const body=req.body||{},allowedParts=new Set(["WÃ¤nde","Decken","TÃ¼ren","Fenster","HeizkÃ¶rper","Sockel"]),allowedSteps=new Set(["Grundieren","Mit Dispersion streichen","Acrylfugen","Regie","Material"]),allowedCover=new Set(["Boden und Laufwege","FuÃŸleisten","Fenster und TÃ¼ren","Mobiliar","Abdeckarbeiten pauschal"]),allowedFacade=new Set(["GerÃ¼st","Baustelleneinrichtung / Miet-WC","Abdeckarbeiten","Fassade waschen","Algen- und Pilzreiniger","Silikonharzgrundierung","Fassadenfarbe 2x","Untersicht reinigen und schleifen","Jotun Trebitt Grundierung","Deckender Holzanstrich 2x","Holz reinigen und schleifen","Holz imprÃ¤gnieren","Holzlasur 2x","Regie","Material"]),allowedBathroom=new Set(["Bad einrichten und abdecken","Fliesenabsatz ausgleichen","Alte Fliesen schleifen und reinigen","Untergrund vorbereiten","WÃ¤nde und BÃ¶den vorbereiten","Spezialspachtel glÃ¤tten","Dusche und Boden abdichten","Duschrinne oder Gully anarbeiten","Duschwand herstellen","GefÃ¤lleestrich herstellen","Duschnische ausbilden","Sitzbank mauern","Terra Icon Unikatbelag","Aluschienen","Silikonfugen","Anfahrten"]),allowedBathroomCompact=new Set(["Bad einrichten und abdecken","Untergrund vorbereiten","Aluschienen","GefÃ¤lleestrich herstellen","Duschnische ausbilden","Dusche und Boden abdichten","Duschrinne oder Gully anarbeiten","Silikonfugen","Terra Icon Unikatbelag","Anfahrten"]),allowedLime=new Set(["Boden und Laufwege","FuÃŸleisten","Fenster und TÃ¼ren","Mobiliar","Abdeckarbeiten pauschal","Kalk-HaftbrÃ¼cke mit Gewebe","Sumpfkalk-WohlfÃ¼hlputz","Edelstahlkantenschutz","Regie","Material"]),allowedWdvs=new Set(["Abdecken auÃŸen","Isolierung kleben","DÃ¼beln","Kantenprofile setzen","Spachteln","Musterputz und Grundierung","Fassade schleifen","Abdichtung / Optiflex","Fenster schneiden"]);
+    const body=req.body||{},allowedParts=new Set(["Wände","Decken","Türen","Fenster","Heizkörper","Sockel"]),allowedSteps=new Set(["Grundieren","Mit Dispersion streichen","Acrylfugen","Regie","Material"]),allowedCover=new Set(["Boden und Laufwege","Fußleisten","Fenster und Türen","Mobiliar","Abdeckarbeiten pauschal"]),allowedFacade=new Set(["Gerüst","Baustelleneinrichtung / Miet-WC","Abdeckarbeiten","Fassade waschen","Algen- und Pilzreiniger","Silikonharzgrundierung","Fassadenfarbe 2x","Untersicht reinigen und schleifen","Jotun Trebitt Grundierung","Deckender Holzanstrich 2x","Holz reinigen und schleifen","Holz imprägnieren","Holzlasur 2x","Regie","Material"]),allowedBathroom=new Set(["Bad einrichten und abdecken","Fliesenabsatz ausgleichen","Alte Fliesen schleifen und reinigen","Untergrund vorbereiten","Wände und Böden vorbereiten","Spezialspachtel glätten","Dusche und Boden abdichten","Duschrinne oder Gully anarbeiten","Duschwand herstellen","Gefälleestrich herstellen","Duschnische ausbilden","Sitzbank mauern","Terra Icon Unikatbelag","Aluschienen","Silikonfugen","Anfahrten"]),allowedBathroomCompact=new Set(["Bad einrichten und abdecken","Untergrund vorbereiten","Aluschienen","Gefälleestrich herstellen","Duschnische ausbilden","Dusche und Boden abdichten","Duschrinne oder Gully anarbeiten","Silikonfugen","Terra Icon Unikatbelag","Anfahrten"]),allowedLime=new Set(["Boden und Laufwege","Fußleisten","Fenster und Türen","Mobiliar","Abdeckarbeiten pauschal","Kalk-Haftbrücke mit Gewebe","Sumpfkalk-Wohlfühlputz","Edelstahlkantenschutz","Regie","Material"]),allowedWdvs=new Set(["Abdecken außen","Isolierung kleben","Dübeln","Kantenprofile setzen","Spachteln","Musterputz und Grundierung","Fassade schleifen","Abdichtung / Optiflex","Fenster schneiden"]);
     const clean=(key,allowed)=>(Array.isArray(body[key])?body[key]:[]).map(String).filter(x=>allowed.has(x));
     const bathroomCalc={wallFormula:["2l_2b","l_2b","2l_b"].includes(body.bathroomCalc?.wallFormula)?body.bathroomCalc.wallFormula:"2l_2b"};for(const key of ["length","width","height","wallDeduction","floorDeduction","ceilingDeduction","showerWallLength","showerWallHeight","limeWallLength"])bathroomCalc[key]=Math.max(0,Math.min(10000,Number(body.bathroomCalc?.[key]||0)));
     for(const key of ["includeWalls","includeFloor","includeCeiling"])bathroomCalc[key]=body.bathroomCalc?.[key]!==false;
@@ -3686,7 +3686,7 @@ app.put("/admin/api/job/:jobId/offer-draft", async (req, res) => {
     const measurement={mode:body.measurement?.mode==="estimate"?"estimate":"exact"};for(const key of ["floorArea","wallArea","ceilingArea","roomLength","roomWidth","roomHeight","openingsDeduction","facadeArea","woodArea","undersideArea","perimeter","doors","windows","radiators","hours","months","hourlyRate","regieMaterialRate"])measurement[key]=Math.max(0,Math.min(1000000,Number(body.measurement?.[key]??(key==="hourlyRate"?75:key==="regieMaterialRate"?20:0))));measurement.materialMarkupPct=Math.max(-100,Math.min(10000,Number(body.measurement?.materialMarkupPct??body.measurement?.materialPercent??80)));measurement.regieMaterialMode=body.measurement?.regieMaterialMode==="per_hour"?"per_hour":"percent";
     const draft={version:3,intro:String(body.intro||"").trim().slice(0,1000),scopeDescription:String(body.scopeDescription||"").trim().slice(0,2000),inspectionDate:/^\d{4}-\d{2}-\d{2}$/.test(String(body.inspectionDate||""))?String(body.inspectionDate):"",offerType:["interior","facade","bathroom","bathroom_compact","lime_plaster","wdvs"].includes(body.offerType)?body.offerType:"regie_material",showQuantities:body.showQuantities!==false,parts:clean("parts",allowedParts),steps:clean("steps",allowedSteps),coverSteps:clean("coverSteps",allowedCover),facadeSteps:clean("facadeSteps",allowedFacade),bathroomSteps:clean("bathroomSteps",allowedBathroom),bathroomCompactSteps:clean("bathroomCompactSteps",allowedBathroomCompact),limeSteps:clean("limeSteps",allowedLime),wdvsSteps:clean("wdvsSteps",allowedWdvs),bathroomCalc,measurement,positions:(Array.isArray(body.positions)?body.positions:[]).slice(0,120).map((p,i)=>({id:positionId(p,i),number:i+1,text:String(p?.text||"").trim().slice(0,1000),quantity:Math.max(0,Number(p?.quantity||0)),unit:String(p?.unit||"").trim().slice(0,20),unitPrice:Math.max(0,Number(p?.unitPrice||0)),workSteps:(Array.isArray(p?.workSteps)?p.workSteps:[]).slice(0,50).map(s=>({text:String(s?.text||"").trim().slice(0,200),minutes:Math.max(0,Math.min(100000,Number(s?.minutes||0)))})).filter(s=>s.text||s.minutes),materials:(Array.isArray(p?.materials)?p.materials:[]).slice(0,50).map(m=>({materialId:String(m?.materialId||"").slice(0,120),sourceQuote:{documentId:/^[a-f0-9-]{36}$/.test(String(m?.sourceQuote?.documentId||""))?String(m.sourceQuote.documentId):"",filename:String(m?.sourceQuote?.filename||"").slice(0,200),reference:String(m?.sourceQuote?.reference||"").slice(0,250)},name:String(m?.name||"").trim().slice(0,240),unit:String(m?.unit||"").trim().slice(0,30),unitPrice:Math.max(0,Math.min(1000000,Number(m?.unitPrice||0))),consumption:Math.max(0,Math.min(1000000,Number(m?.consumption||0)))})).filter(m=>m.name),crewSize:Math.max(1,Math.min(100,Math.round(Number(p?.crewSize||1)))),laborHoursPerUnit:Math.max(0,Math.min(10000,Number(p?.laborHoursPerUnit||0))),hourlyRate:Math.max(0,Math.min(10000,Number(p?.hourlyRate??measurement.hourlyRate))),hourlyRateOverridden:p?.hourlyRateOverridden===true,materialCostPerUnit:Math.max(0,Math.min(1000000,Number(p?.materialCostPerUnit||0))),materialMarkupPct:Math.max(-100,Math.min(10000,Number(p?.materialMarkupPct??measurement.materialMarkupPct))),materialMarkupOverridden:p?.materialMarkupOverridden===true,adjustmentPct:Math.max(-100,Math.min(10000,Number(p?.adjustmentPct||0)))})),updatedAt:new Date().toISOString()};
     draft.offerSchedule=cleanOfferSchedule(body.offerSchedule);
-    draft.version=5;draft.scopeAuto=body.scopeAuto!==false;draft.priceSnapshotAt=/^\d{4}-\d{2}-\d{2}T/.test(String(body.priceSnapshotAt||""))?String(body.priceSnapshotAt):new Date().toISOString();draft.rooms=(Array.isArray(body.rooms)?body.rooms:[]).slice(0,50).map((r,i)=>({id:String(r?.id||`room-${i+1}`).slice(0,80),name:String(r?.name||`Raum ${i+1}`).trim().slice(0,160),description:String(r?.description||"").trim().slice(0,1500),printDescription:r?.printDescription!==false,mode:r?.mode==="estimate"?"estimate":"exact",floorArea:Math.max(0,Math.min(10000,Number(r?.floorArea||0))),length:Math.max(0,Math.min(1000,Number(r?.length||0))),width:Math.max(0,Math.min(1000,Number(r?.width||0))),height:Math.max(0,Math.min(100,Number(r?.height||0))),openingsDeduction:Math.max(0,Math.min(10000,Number(r?.openingsDeduction||0))),includeWalls:r?.includeWalls!==false,wallFormula:r?.wallFormula==="single"?"single":"room",wallFactor:Math.max(0,Math.min(1000,Number(r?.wallFactor??1))),includeCeiling:r?.includeCeiling!==false,includeFloor:r?.includeFloor===true,includeRegie:r?.includeRegie===true,regieHours:Math.max(0,Math.min(10000,Number(r?.regieHours||0))),calculationNote:sanitizeOfferCalculationNote(r?.calculationNote),measureLines:(Array.isArray(r?.measureLines)?r.measureLines:[]).slice(0,50).map(line=>({label:String(line?.label||"").trim().slice(0,160),quantity:Math.max(0,Math.min(1000000,Number(line?.quantity||0))),unit:String(line?.unit||"mÂ²").trim().slice(0,20),measureOperation:["add","subtract","separate"].includes(String(line?.measureOperation||""))?String(line.measureOperation):"",hasDimensions:line?.hasDimensions===true,length:Math.max(0,Math.min(1000,Number(line?.length||0))),width:Math.max(0,Math.min(1000,Number(line?.width||0))),height:Math.max(0,Math.min(100,Number(line?.height||0))),openingsDeduction:Math.max(0,Math.min(10000,Number(line?.openingsDeduction||0))),includeWalls:line?.includeWalls!==false,wallFormula:line?.wallFormula==="single"?"single":"room",wallFactor:Math.max(0,Math.min(1000,Number(line?.wallFactor??1))),includeCeiling:line?.includeCeiling===true,includeFloor:line?.includeFloor===true})).filter(line=>line.label||line.quantity)}));
+    draft.version=5;draft.scopeAuto=body.scopeAuto!==false;draft.priceSnapshotAt=/^\d{4}-\d{2}-\d{2}T/.test(String(body.priceSnapshotAt||""))?String(body.priceSnapshotAt):new Date().toISOString();draft.rooms=(Array.isArray(body.rooms)?body.rooms:[]).slice(0,50).map((r,i)=>({id:String(r?.id||`room-${i+1}`).slice(0,80),name:String(r?.name||`Raum ${i+1}`).trim().slice(0,160),description:String(r?.description||"").trim().slice(0,1500),printDescription:r?.printDescription!==false,mode:r?.mode==="estimate"?"estimate":"exact",floorArea:Math.max(0,Math.min(10000,Number(r?.floorArea||0))),length:Math.max(0,Math.min(1000,Number(r?.length||0))),width:Math.max(0,Math.min(1000,Number(r?.width||0))),height:Math.max(0,Math.min(100,Number(r?.height||0))),openingsDeduction:Math.max(0,Math.min(10000,Number(r?.openingsDeduction||0))),includeWalls:r?.includeWalls!==false,wallFormula:r?.wallFormula==="single"?"single":"room",wallFactor:Math.max(0,Math.min(1000,Number(r?.wallFactor??1))),includeCeiling:r?.includeCeiling!==false,includeFloor:r?.includeFloor===true,includeRegie:r?.includeRegie===true,regieHours:Math.max(0,Math.min(10000,Number(r?.regieHours||0))),calculationNote:sanitizeOfferCalculationNote(r?.calculationNote),measureLines:(Array.isArray(r?.measureLines)?r.measureLines:[]).slice(0,50).map(line=>({label:String(line?.label||"").trim().slice(0,160),quantity:Math.max(0,Math.min(1000000,Number(line?.quantity||0))),unit:String(line?.unit||"m²").trim().slice(0,20),measureOperation:["add","subtract","separate"].includes(String(line?.measureOperation||""))?String(line.measureOperation):"",hasDimensions:line?.hasDimensions===true,length:Math.max(0,Math.min(1000,Number(line?.length||0))),width:Math.max(0,Math.min(1000,Number(line?.width||0))),height:Math.max(0,Math.min(100,Number(line?.height||0))),openingsDeduction:Math.max(0,Math.min(10000,Number(line?.openingsDeduction||0))),includeWalls:line?.includeWalls!==false,wallFormula:line?.wallFormula==="single"?"single":"room",wallFactor:Math.max(0,Math.min(1000,Number(line?.wallFactor??1))),includeCeiling:line?.includeCeiling===true,includeFloor:line?.includeFloor===true})).filter(line=>line.label||line.quantity)}));
     draft.bathSections=(Array.isArray(body.bathSections)?body.bathSections:[]).slice(0,20).map((room,i)=>({
       id:String(room?.id||"bath-section-"+(i+1)).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,80)||"bath-section-"+(i+1),
       name:String(room?.name||"Raum "+(i+1)).trim().slice(0,160)
@@ -3709,7 +3709,7 @@ app.put("/admin/api/job/:jobId/offer-draft", async (req, res) => {
 async function finalizeOfferDraft(jobId) {
   const file=offerDraftPath(jobId),draft=await fsp.readFile(file,"utf8").then(JSON.parse).catch(()=>null);
   if(!draft){const error=new Error("Angebotsentwurf fehlt.");error.status=404;throw error}
-  if(!/^\d{7}$/.test(String(draft.offerNumber||""))){draft.offerNumber=await nextOfferNumber();draft.offerCreatedAt=new Date().toISOString();draft.offerRevision=1;await fsp.writeFile(file,JSON.stringify(draft,null,2),"utf8");await appendJobHistory(jobId,{type:"offer_finalized",title:`Angebot ${draft.offerNumber} erstellt`,detail:"Angebot fÃ¼r Druck/PDF verbindlich nummeriert",source:"KRISTINE Angebot"})}
+  if(!/^\d{7}$/.test(String(draft.offerNumber||""))){draft.offerNumber=await nextOfferNumber();draft.offerCreatedAt=new Date().toISOString();draft.offerRevision=1;await fsp.writeFile(file,JSON.stringify(draft,null,2),"utf8");await appendJobHistory(jobId,{type:"offer_finalized",title:`Angebot ${draft.offerNumber} erstellt`,detail:"Angebot für Druck/PDF verbindlich nummeriert",source:"KRISTINE Angebot"})}
   return draft;
 }
 
@@ -3725,23 +3725,23 @@ async function persistAcceptedOffer(jobId, order) {
 async function persistCustomerAcceptedOffer({ jobId, draft, acceptance }) {
   const safeJobId=String(jobId||"");
   if(!isSafeJobId(safeJobId))throw Object.assign(new Error("Invalid jobId"),{status:400});
-  if(!draft||String(draft.offerNumber||"")!==String(acceptance?.offerNumber||"")||Number(draft.offerRevision||1)!==Number(acceptance?.offerRevision||1))throw Object.assign(new Error("Die angenommene Angebotsfassung stimmt nicht mehr mit dem Kundenauftrag Ã¼berein."),{status:409});
+  if(!draft||String(draft.offerNumber||"")!==String(acceptance?.offerNumber||"")||Number(draft.offerRevision||1)!==Number(acceptance?.offerRevision||1))throw Object.assign(new Error("Die angenommene Angebotsfassung stimmt nicht mehr mit dem Kundenauftrag überein."),{status:409});
   await ensureDir(path.join(DATA_DIR,safeJobId));
   let existing=await fsp.readFile(acceptedOrderPath(safeJobId),"utf8").then(JSON.parse).catch(()=>null),created=false,order=existing;
-  if(existing&&(String(existing.offerNumber||"")!==String(acceptance.offerNumber||"")||Number(existing.offerRevision||1)!==Number(acceptance.offerRevision||1)))throw Object.assign(new Error("FÃ¼r diese Baustelle besteht bereits ein Auftrag aus einer anderen Angebotsfassung."),{status:409});
+  if(existing&&(String(existing.offerNumber||"")!==String(acceptance.offerNumber||"")||Number(existing.offerRevision||1)!==Number(acceptance.offerRevision||1)))throw Object.assign(new Error("Für diese Baustelle besteht bereits ein Auftrag aus einer anderen Angebotsfassung."),{status:409});
   if(!order){
     const acceptedDraft=applyAcceptedPaymentTerm(draft,acceptance.paymentTerm,acceptance.paymentLabel),meta=await readJobMeta(safeJobId),acceptedBy={id:`customer-portal:${String(acceptance.grantId||"customer").slice(0,80)}`,name:String(acceptance.customerName||meta.contactName||meta.customerMaster?.name||meta.name||"Kunde").slice(0,160)};
     order=buildAcceptedOrder({draft:acceptedDraft,jobId:safeJobId,customer:meta.contactName||meta.customerMaster?.name||acceptance.customerName||meta.name,selectedAlternativeIds:[],acceptedAt:acceptance.acceptedAt,acceptedBy,requestedDate:acceptance.preferredDate,requestedBy:acceptedBy});
-    if(!order.positions.length||order.totals.net<=0)throw Object.assign(new Error("Das angenommene Angebot enthÃ¤lt keine verrechenbare Position."),{status:400});
+    if(!order.positions.length||order.totals.net<=0)throw Object.assign(new Error("Das angenommene Angebot enthält keine verrechenbare Position."),{status:400});
     let handle;
     try{handle=await fsp.open(acceptedOrderPath(safeJobId),"wx");await handle.writeFile(JSON.stringify(order,null,2),"utf8");created=true}
     catch(error){if(error.code!=="EEXIST")throw error;order=await fsp.readFile(acceptedOrderPath(safeJobId),"utf8").then(JSON.parse)}
     finally{await handle?.close().catch(()=>{})}
-    if(String(order.offerNumber||"")!==String(acceptance.offerNumber||"")||Number(order.offerRevision||1)!==Number(acceptance.offerRevision||1))throw Object.assign(new Error("Der inzwischen angelegte Auftrag gehÃ¶rt zu einer anderen Angebotsfassung."),{status:409});
+    if(String(order.offerNumber||"")!==String(acceptance.offerNumber||"")||Number(order.offerRevision||1)!==Number(acceptance.offerRevision||1))throw Object.assign(new Error("Der inzwischen angelegte Auftrag gehört zu einer anderen Angebotsfassung."),{status:409});
   }
   const persisted=await persistAcceptedOffer(safeJobId,order),requestedDate=cleanOrderScheduleDate(acceptance.preferredDate),actor=order.acceptedBy||{id:"customer",name:acceptance.customerName||"Kunde"};
   const schedule=await applyAcceptedSchedule(order,{read:readOrderSchedule,request:recordOrderScheduleRequest,confirm:confirmOrderScheduleForJob});
-  if(created)await appendJobHistory(safeJobId,{type:"offer_accepted",title:`Angebot ${order.offerNumber} automatisch als Auftrag angelegt`,detail:`${order.positions.length} Position(en) Â· ${order.totals.net.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto Â· ${order.financials.paymentLabel||acceptance.paymentLabel}${persisted.invoiceDraft?` Â· Vorkassa-Entwurf ${persisted.invoiceDraft.netAmount.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto`:""}`,source:"Kundenportal",data:{offerNumber:order.offerNumber,offerRevision:order.offerRevision,paymentTerm:order.financials.paymentTerm,prepaymentInvoiceDraft:!!persisted.invoiceDraft}});
+  if(created)await appendJobHistory(safeJobId,{type:"offer_accepted",title:`Angebot ${order.offerNumber} automatisch als Auftrag angelegt`,detail:`${order.positions.length} Position(en) · ${order.totals.net.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto · ${order.financials.paymentLabel||acceptance.paymentLabel}${persisted.invoiceDraft?` · Vorkassa-Entwurf ${persisted.invoiceDraft.netAmount.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto`:""}`,source:"Kundenportal",data:{offerNumber:order.offerNumber,offerRevision:order.offerRevision,paymentTerm:order.financials.paymentTerm,prepaymentInvoiceDraft:!!persisted.invoiceDraft}});
   return {created,order,schedule,...persisted};
 }
 
@@ -3770,63 +3770,63 @@ app.post("/admin/api/job/:jobId/offer-draft/accept",async(req,res)=>{
     if(req.body?.confirmedSchedule){
       const slot=cleanOfferSchedule({...req.body.confirmedSchedule,mode:"fixed"});
       const employees=await selectedOrderEmployees(req.body.confirmedSchedule.employeeIds);
-      if(!employees.length)return res.status(400).json({ok:false,error:"Bitte mindestens einen Mitarbeiter auswÃ¤hlen."});
+      if(!employees.length)return res.status(400).json({ok:false,error:"Bitte mindestens einen Mitarbeiter auswählen."});
       confirmedInput={date:slot.date,from:slot.from,to:slot.to,employeeIds:employees.map(row=>row.id),actor:orderScheduleActor(req)};
     }
     await ensureDir(path.join(DATA_DIR,jobId));
     let existing=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse).catch(()=>null);
     if(existing){const persisted=await persistAcceptedOffer(jobId,existing),requestedDate=cleanOrderScheduleDate(req.body?.requestedDate||req.body?.desiredDate||req.body?.customerRequestedDate||req.body?.wunschtermin);let schedule=await readOrderSchedule(jobId);if(confirmedInput)schedule=await confirmOrderScheduleForJob(jobId,confirmedInput);else if(requestedDate&&schedule.status!=="confirmed")schedule=await recordOrderScheduleRequest(jobId,requestedDate,orderScheduleActor(req),"customer");return res.json({ok:true,jobId,alreadyAccepted:true,order:existing,schedule,...persisted})}
     const draft=await finalizeOfferDraft(jobId),selectedAlternativeIds=[...new Set((Array.isArray(req.body?.selectedAlternativeIds)?req.body.selectedAlternativeIds:[]).map(value=>String(value).slice(0,80)))],knownAlternatives=new Set((draft.positions||[]).map((row,index)=>row?.isAlternative===true?positionId(row,index):null).filter(Boolean));
-    const unknown=selectedAlternativeIds.filter(id=>!knownAlternatives.has(id));if(unknown.length)return res.status(400).json({ok:false,error:"Eine gewÃ¤hlte Alternativposition ist nicht mehr im Angebot vorhanden. Bitte Angebot neu laden."});
+    const unknown=selectedAlternativeIds.filter(id=>!knownAlternatives.has(id));if(unknown.length)return res.status(400).json({ok:false,error:"Eine gewählte Alternativposition ist nicht mehr im Angebot vorhanden. Bitte Angebot neu laden."});
     const actorId=String(req.kristineActor?.id||req.headers["x-krista-user-id"]||"").slice(0,100),employees=actorId?await readEmployees().catch(()=>[]):[],actor=employees.find(row=>String(row.id||"")===actorId)||{};
     const requestedDate=cleanOrderScheduleDate(req.body?.requestedDate||req.body?.desiredDate||req.body?.customerRequestedDate||req.body?.wunschtermin),meta=await readJobMeta(jobId),acceptedBy={id:actorId,name:actor.name||actor.employeeName||""},order=buildAcceptedOrder({draft,jobId,customer:meta.contactName||meta.customerMaster?.name||meta.name,selectedAlternativeIds,acceptedBy,requestedDate,requestedBy:acceptedBy});
     const agreed=order.offerSchedule;
     if(confirmedInput&&agreed?.mode==="fixed"&&["date","from","to"].some(key=>confirmedInput[key]!==agreed[key]))return res.status(409).json({ok:false,error:"Der Termin muss dem vereinbarten Angebotstermin entsprechen."});
-    if(!order.positions.length||order.totals.net<=0)return res.status(400).json({ok:false,error:"Das angenommene Angebot enthÃ¤lt keine verrechenbare Position."});
+    if(!order.positions.length||order.totals.net<=0)return res.status(400).json({ok:false,error:"Das angenommene Angebot enthält keine verrechenbare Position."});
     let created=false,handle;
     try{handle=await fsp.open(acceptedOrderPath(jobId),"wx");await handle.writeFile(JSON.stringify(order,null,2),"utf8");created=true}
     catch(error){if(error.code!=="EEXIST")throw error;existing=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse)}
     finally{await handle?.close().catch(()=>{})}
     const savedOrder=created?order:existing,persisted=await persistAcceptedOffer(jobId,savedOrder);let schedule=await readOrderSchedule(jobId);
     schedule=confirmedInput?await confirmOrderScheduleForJob(jobId,confirmedInput):await applyAcceptedSchedule(savedOrder,{read:readOrderSchedule,request:recordOrderScheduleRequest,confirm:confirmOrderScheduleForJob});
-    if(created)await appendJobHistory(jobId,{type:"offer_accepted",title:`Angebot ${savedOrder.offerNumber} als Auftrag Ã¼bernommen`,detail:`${savedOrder.positions.length} Position(en) Â· ${savedOrder.totals.net.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto${persisted.invoiceDraft?` Â· Vorkassa-Entwurf ${persisted.invoiceDraft.netAmount.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto`:""}`,source:"KRISTINE Angebot",data:{offerNumber:savedOrder.offerNumber,selectedAlternativeIds:savedOrder.selectedAlternativeIds,prepaymentInvoiceDraft:!!persisted.invoiceDraft}});
+    if(created)await appendJobHistory(jobId,{type:"offer_accepted",title:`Angebot ${savedOrder.offerNumber} als Auftrag übernommen`,detail:`${savedOrder.positions.length} Position(en) · ${savedOrder.totals.net.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto${persisted.invoiceDraft?` · Vorkassa-Entwurf ${persisted.invoiceDraft.netAmount.toLocaleString("de-AT",{style:"currency",currency:"EUR"})} netto`:""}`,source:"KRISTINE Angebot",data:{offerNumber:savedOrder.offerNumber,selectedAlternativeIds:savedOrder.selectedAlternativeIds,prepaymentInvoiceDraft:!!persisted.invoiceDraft}});
     res.status(created?201:200).json({ok:true,jobId,alreadyAccepted:!created,order:savedOrder,schedule,...persisted});
   }catch(e){res.status(e.status||500).json({ok:false,error:String(e?.message||e)})}
 });
 
 app.post("/admin/api/job/:jobId/offer-pdf/render",express.text({type:"text/html",limit:"5mb"}),async(req,res)=>{if(!requireAdmin(req,res))return;try{
   const jobId=String(req.params.jobId||""),number=String(req.headers["x-offer-number"]||"").trim(),revision=Math.max(1,Number(req.headers["x-offer-revision"]||1));if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});
-  const draft=await fsp.readFile(offerDraftPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!draft||draft.offerNumber!==number||Number(draft.offerRevision||1)!==revision)return res.status(409).json({ok:false,error:"Das Angebot wurde inzwischen geÃ¤ndert. Bitte erneut vorbereiten."});
-  if(draft.customerAcceptance?.offerNumber===number&&Number(draft.customerAcceptance?.offerRevision)===revision)return res.status(409).json({ok:false,error:"Dieses Angebot wurde bereits verbindlich beauftragt und darf nicht mehr Ã¼berschrieben werden."});
+  const draft=await fsp.readFile(offerDraftPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!draft||draft.offerNumber!==number||Number(draft.offerRevision||1)!==revision)return res.status(409).json({ok:false,error:"Das Angebot wurde inzwischen geändert. Bitte erneut vorbereiten."});
+  if(draft.customerAcceptance?.offerNumber===number&&Number(draft.customerAcceptance?.offerRevision)===revision)return res.status(409).json({ok:false,error:"Dieses Angebot wurde bereits verbindlich beauftragt und darf nicht mehr überschrieben werden."});
   const pdf=await renderJobDocumentPdf(req.body,{jobId}),storedName=`angebot-${number}-v${revision}.pdf`,dir=documentationDir(jobId),file=path.join(dir,storedName),immutableDir=path.join(DATA_DIR,jobId,"_offers"),immutableFile=path.join(immutableDir,storedName);await ensureDir(dir);await ensureDir(immutableDir);const tmp=file+"."+crypto.randomUUID()+".tmp";try{await fsp.writeFile(tmp,pdf);await fsp.rename(tmp,file);await fsp.copyFile(file,immutableFile)}finally{await fsp.rm(tmp,{force:true}).catch(()=>{})}
-  const rows=await readDocumentation(jobId),id=`offer-${crypto.createHash("sha256").update(`${jobId}|${number}|${revision}`).digest("hex").slice(0,20)}`,item={id,type:"offer",name:`Angebot ${number}.pdf`,offerNumber:number,offerRevision:revision,customerVisible:true,storedName,source:"offer-browser-render",termsVersion:OFFER_TERMS.version,renderedAt:new Date().toISOString(),importedAt:new Date().toISOString(),url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(storedName)}`},next=rows.filter(row=>row?.id!==id&&row?.storedName!==storedName);next.unshift(item);await writeDocumentation(jobId,next.slice(0,1000));await appendJobHistory(jobId,{type:"offer_pdf_stored",title:`Angebot ${number} als verbindliche PDF gespeichert`,detail:`Version ${revision} Â· identisch fÃ¼r Druck, Versand, Dokumente und Kundenportal Â· AGB separat im Kundenportal bestÃ¤tigt`,source:"KRISTINE Angebot",data:{number,revision,storedName,termsVersion:OFFER_TERMS.version}}).catch(()=>{});res.json({ok:true,item,pdfUrl:item.url});
+  const rows=await readDocumentation(jobId),id=`offer-${crypto.createHash("sha256").update(`${jobId}|${number}|${revision}`).digest("hex").slice(0,20)}`,item={id,type:"offer",name:`Angebot ${number}.pdf`,offerNumber:number,offerRevision:revision,customerVisible:true,storedName,source:"offer-browser-render",termsVersion:OFFER_TERMS.version,renderedAt:new Date().toISOString(),importedAt:new Date().toISOString(),url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(storedName)}`},next=rows.filter(row=>row?.id!==id&&row?.storedName!==storedName);next.unshift(item);await writeDocumentation(jobId,next.slice(0,1000));await appendJobHistory(jobId,{type:"offer_pdf_stored",title:`Angebot ${number} als verbindliche PDF gespeichert`,detail:`Version ${revision} · identisch für Druck, Versand, Dokumente und Kundenportal · AGB separat im Kundenportal bestätigt`,source:"KRISTINE Angebot",data:{number,revision,storedName,termsVersion:OFFER_TERMS.version}}).catch(()=>{});res.json({ok:true,item,pdfUrl:item.url});
 }catch(e){res.status(e.status||500).json({ok:false,error:`PDF konnte nicht verbindlich gespeichert werden: ${String(e?.message||e)}`})}});
 
 app.post("/admin/api/job/:jobId/offer-pdf/upload",express.raw({type:["application/pdf","application/octet-stream"],limit:"25mb"}),async(req,res)=>{if(!requireAdmin(req,res))return;try{
-  const jobId=String(req.params.jobId||""),number=String(req.headers["x-offer-number"]||"").trim(),revision=Math.max(1,Number(req.headers["x-offer-revision"]||1)),originalPdf=Buffer.isBuffer(req.body)?req.body:Buffer.from(req.body||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});if(originalPdf.length<100||originalPdf.subarray(0,5).toString("ascii")!=="%PDF-")return res.status(400).json({ok:false,error:"Bitte die freigegebene Original-PDF auswÃ¤hlen."});
-  const draft=await fsp.readFile(offerDraftPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!draft||draft.offerNumber!==number||Number(draft.offerRevision||1)!==revision)return res.status(409).json({ok:false,error:"Das Angebot wurde inzwischen geÃ¤ndert. Bitte erneut vorbereiten."});
-  const accepted=draft.customerAcceptance?.offerNumber===number&&Number(draft.customerAcceptance?.offerRevision)===revision,approvedCorrection=String(req.headers["x-approved-pdf-correction"]||"")==="1";if(accepted&&!approvedCorrection)return res.status(409).json({ok:false,error:"Dieses Angebot wurde bereits beauftragt. FÃ¼r die dokumentierte PDF-Korrektur bitte ausdrÃ¼cklich â€šfreigegebene PDF korrigierenâ€˜ verwenden."});
+  const jobId=String(req.params.jobId||""),number=String(req.headers["x-offer-number"]||"").trim(),revision=Math.max(1,Number(req.headers["x-offer-revision"]||1)),originalPdf=Buffer.isBuffer(req.body)?req.body:Buffer.from(req.body||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});if(originalPdf.length<100||originalPdf.subarray(0,5).toString("ascii")!=="%PDF-")return res.status(400).json({ok:false,error:"Bitte die freigegebene Original-PDF auswählen."});
+  const draft=await fsp.readFile(offerDraftPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!draft||draft.offerNumber!==number||Number(draft.offerRevision||1)!==revision)return res.status(409).json({ok:false,error:"Das Angebot wurde inzwischen geändert. Bitte erneut vorbereiten."});
+  const accepted=draft.customerAcceptance?.offerNumber===number&&Number(draft.customerAcceptance?.offerRevision)===revision,approvedCorrection=String(req.headers["x-approved-pdf-correction"]||"")==="1";if(accepted&&!approvedCorrection)return res.status(409).json({ok:false,error:"Dieses Angebot wurde bereits beauftragt. Für die dokumentierte PDF-Korrektur bitte ausdrücklich ‚freigegebene PDF korrigieren‘ verwenden."});
   const pdf=originalPdf,storedName=`angebot-${number}-v${revision}.pdf`,dir=documentationDir(jobId),file=path.join(dir,storedName),immutableDir=path.join(DATA_DIR,jobId,"_offers"),immutableFile=path.join(immutableDir,storedName),source=accepted?"offer-approved-correction":"offer-approved-original",approvedAt=new Date().toISOString();await ensureDir(dir);await ensureDir(immutableDir);if(accepted){const historyDir=path.join(immutableDir,"history"),stamp=approvedAt.replace(/[:.]/g,"-");await ensureDir(historyDir);if(await fsp.stat(immutableFile).then(()=>true).catch(()=>false))await fsp.copyFile(immutableFile,path.join(historyDir,`angebot-${number}-v${revision}-vor-korrektur-${stamp}.pdf`));}const tmp=file+"."+crypto.randomUUID()+".tmp";try{await fsp.writeFile(tmp,pdf);await fsp.rename(tmp,file);await fsp.copyFile(file,immutableFile);await fsp.writeFile(immutableFile+".json",JSON.stringify({offerNumber:number,offerRevision:revision,storedName,source,approvedAt,sha256:crypto.createHash("sha256").update(pdf).digest("hex")},null,2),"utf8")}finally{await fsp.rm(tmp,{force:true}).catch(()=>{})}
-  const rows=await readDocumentation(jobId),id=`offer-${crypto.createHash("sha256").update(`${jobId}|${number}|${revision}`).digest("hex").slice(0,20)}`,item={id,type:"offer",name:`Angebot ${number}.pdf`,offerNumber:number,offerRevision:revision,customerVisible:true,storedName,source,termsVersion:OFFER_TERMS.version,approvedAt,importedAt:approvedAt,url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(storedName)}`},next=rows.filter(row=>row?.id!==id&&row?.storedName!==storedName);next.unshift(item);await writeDocumentation(jobId,next.slice(0,1000));await appendJobHistory(jobId,{type:accepted?"offer_pdf_corrected_after_acceptance":"offer_pdf_approved",title:accepted?`Freigegebene PDF zu Angebot ${number} korrigiert`:`Freigegebene Original-PDF fÃ¼r Angebot ${number} Ã¼bernommen`,detail:`Version ${revision} Â· freigegebene PDF unverÃ¤ndert Ã¼bernommen Â· AGB separat im Kundenportal bestÃ¤tigt${accepted?" Â· Kundenauftrag und Annahmezeitpunkt unverÃ¤ndert":""}`,source:"KRISTINE Angebot",data:{number,revision,storedName,bytes:pdf.length,termsVersion:OFFER_TERMS.version,customerAcceptanceUnchanged:accepted}}).catch(()=>{});res.json({ok:true,item,pdfUrl:item.url,correctedAfterAcceptance:accepted});
+  const rows=await readDocumentation(jobId),id=`offer-${crypto.createHash("sha256").update(`${jobId}|${number}|${revision}`).digest("hex").slice(0,20)}`,item={id,type:"offer",name:`Angebot ${number}.pdf`,offerNumber:number,offerRevision:revision,customerVisible:true,storedName,source,termsVersion:OFFER_TERMS.version,approvedAt,importedAt:approvedAt,url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(storedName)}`},next=rows.filter(row=>row?.id!==id&&row?.storedName!==storedName);next.unshift(item);await writeDocumentation(jobId,next.slice(0,1000));await appendJobHistory(jobId,{type:accepted?"offer_pdf_corrected_after_acceptance":"offer_pdf_approved",title:accepted?`Freigegebene PDF zu Angebot ${number} korrigiert`:`Freigegebene Original-PDF für Angebot ${number} übernommen`,detail:`Version ${revision} · freigegebene PDF unverändert übernommen · AGB separat im Kundenportal bestätigt${accepted?" · Kundenauftrag und Annahmezeitpunkt unverändert":""}`,source:"KRISTINE Angebot",data:{number,revision,storedName,bytes:pdf.length,termsVersion:OFFER_TERMS.version,customerAcceptanceUnchanged:accepted}}).catch(()=>{});res.json({ok:true,item,pdfUrl:item.url,correctedAfterAcceptance:accepted});
 }catch(e){res.status(500).json({ok:false,error:`Original-PDF konnte nicht gespeichert werden: ${String(e?.message||e)}`})}});
 app.put("/admin/api/job/:jobId/order-schedule/request",async(req,res)=>{
   if(!requireAdmin(req,res))return;
-  try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const order=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!order)return res.status(409).json({ok:false,error:"Bitte zuerst das Angebot als Auftrag Ã¼bernehmen."});const schedule=await recordOrderScheduleRequest(jobId,req.body?.date,orderScheduleActor(req),req.body?.source==="customer"?"customer":"office");res.json({ok:true,jobId,schedule});}catch(e){res.status(e.status||400).json({ok:false,error:String(e?.message||e)})}
+  try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const order=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!order)return res.status(409).json({ok:false,error:"Bitte zuerst das Angebot als Auftrag übernehmen."});const schedule=await recordOrderScheduleRequest(jobId,req.body?.date,orderScheduleActor(req),req.body?.source==="customer"?"customer":"office");res.json({ok:true,jobId,schedule});}catch(e){res.status(e.status||400).json({ok:false,error:String(e?.message||e)})}
 });
 
 app.post("/admin/api/job/:jobId/order-schedule/confirm",async(req,res)=>{
   if(!requireAdmin(req,res))return;
-  try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const order=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!order)return res.status(409).json({ok:false,error:"Bitte zuerst das Angebot als Auftrag Ã¼bernehmen."});const schedule=await confirmOrderScheduleForJob(jobId,{date:req.body?.date,from:req.body?.from,to:req.body?.to,employeeIds:req.body?.employeeIds,actor:orderScheduleActor(req)});res.json({ok:true,jobId,schedule,planningCreated:schedule.assignmentIds.length,sharedCalendar:true});}catch(e){res.status(e.status||400).json({ok:false,error:String(e?.message||e)})}
+  try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const order=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!order)return res.status(409).json({ok:false,error:"Bitte zuerst das Angebot als Auftrag übernehmen."});const schedule=await confirmOrderScheduleForJob(jobId,{date:req.body?.date,from:req.body?.from,to:req.body?.to,employeeIds:req.body?.employeeIds,actor:orderScheduleActor(req)});res.json({ok:true,jobId,schedule,planningCreated:schedule.assignmentIds.length,sharedCalendar:true});}catch(e){res.status(e.status||400).json({ok:false,error:String(e?.message||e)})}
 });
 
 app.post("/admin/api/job/:jobId/order-schedule/propose",async(req,res)=>{
   if(!requireAdmin(req,res))return;
-  try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const order=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!order)return res.status(409).json({ok:false,error:"Bitte zuerst das Angebot als Auftrag Ã¼bernehmen."});const schedule=await proposeOrderScheduleForJob(jobId,{date:req.body?.date,from:req.body?.from,to:req.body?.to,employeeIds:req.body?.employeeIds,actor:orderScheduleActor(req)});res.json({ok:true,jobId,schedule});}catch(e){res.status(e.status||400).json({ok:false,error:String(e?.message||e)})}
+  try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const order=await fsp.readFile(acceptedOrderPath(jobId),"utf8").then(JSON.parse).catch(()=>null);if(!order)return res.status(409).json({ok:false,error:"Bitte zuerst das Angebot als Auftrag übernehmen."});const schedule=await proposeOrderScheduleForJob(jobId,{date:req.body?.date,from:req.body?.from,to:req.body?.to,employeeIds:req.body?.employeeIds,actor:orderScheduleActor(req)});res.json({ok:true,jobId,schedule});}catch(e){res.status(e.status||400).json({ok:false,error:String(e?.message||e)})}
 });
 
 app.post("/admin/api/job/:jobId/order-schedule/retry-outlook",async(req,res)=>{
   if(!requireAdmin(req,res))return;
-  res.status(410).json({ok:false,error:"Auftragstermine werden nur noch im gemeinsamen KRISTINE-Kalender gefÃ¼hrt."});
+  res.status(410).json({ok:false,error:"Auftragstermine werden nur noch im gemeinsamen KRISTINE-Kalender geführt."});
 });
 
 app.put("/admin/api/job/:jobId/hours-cutover", async (req, res) => {
@@ -3836,7 +3836,7 @@ app.put("/admin/api/job/:jobId/hours-cutover", async (req, res) => {
     const cutoverDate = String(req.body?.cutoverDate || "").slice(0, 10);
     if (!isSafeJobId(jobId)) return res.status(400).json({ ok: false, error: "Invalid jobId" });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoverDate) || Number.isNaN(Date.parse(`${cutoverDate}T12:00:00`))) {
-      return res.status(400).json({ ok: false, error: "UngÃ¼ltiger Stunden-Stichtag." });
+      return res.status(400).json({ ok: false, error: "Ungültiger Stunden-Stichtag." });
     }
     const meta = await writeJobMeta(jobId, {
       hoursCutoverDate: cutoverDate,
@@ -3869,7 +3869,7 @@ app.put("/admin/api/job/:jobId/hours-overlap", async (req, res) => {
     try {
       await appendJobHistory(jobId, {
         type: "hours_overlap_reviewed",
-        title: "WW/KRISTINE-Stunden geprÃ¼ft",
+        title: "WW/KRISTINE-Stunden geprüft",
         detail: `${excludedWwKeys.length} Mitarbeiter/Tag-Zeile(n) als doppelt markiert`,
         source: "admin",
         data: { excludedWwKeys },
@@ -3894,23 +3894,23 @@ app.get("/admin/api/job/:jobId/history", async (req, res) => {
   }
 });
 
-// Admin API: Baustellennummer ÃƒÂ¤ndern (Ordner umbenennen)
+// Admin API: Baustellennummer Ã¤ndern (Ordner umbenennen)
 // Scoped first rollout: WW 26110 verified free; prevent arbitrary number moves.
 let renumberBusy=false;
 app.post("/admin/api/job/:jobId/safe-renumber",async(req,res)=>{
   if(!requireAdmin(req,res))return;
-  if(renumberBusy)return res.status(409).json({ok:false,error:"Eine NummernÃ¤nderung lÃ¤uft bereits."});
+  if(renumberBusy)return res.status(409).json({ok:false,error:"Eine Nummernänderung läuft bereits."});
   renumberBusy=true;
   try{
     const oldJobId=String(req.params.jobId||""),newJobId=String(req.body?.newJobId||"").trim(),expectedName=String(req.body?.expectedName||"");
     const connector=String(process.env.OUTGOING_CONNECTOR||process.env.ARCHIVE_CONNECTOR||"http://127.0.0.1:5051").replace(/\/+$/,"");
-    const brainJson=async p=>{const response=await fetch(connector+p,{headers:{Accept:"application/json",...(process.env.ADMIN_TOKEN?{"X-Krista-Token":process.env.ADMIN_TOKEN}:{})},signal:AbortSignal.timeout(15000)}),data=await response.json();if(!response.ok||!data.ok)throw Error("WinWorker-/Rechnungsbuch-Abgleich derzeit nicht erreichbar. Nummer bleibt unverÃ¤ndert.");return data};
+    const brainJson=async p=>{const response=await fetch(connector+p,{headers:{Accept:"application/json",...(process.env.ADMIN_TOKEN?{"X-Krista-Token":process.env.ADMIN_TOKEN}:{})},signal:AbortSignal.timeout(15000)}),data=await response.json();if(!response.ok||!data.ok)throw Error("WinWorker-/Rechnungsbuch-Abgleich derzeit nicht erreichbar. Nummer bleibt unverändert.");return data};
     await require("./job-renumber-guard").verifyRenumber({dataDir:DATA_DIR,oldJobId,newJobId,expectedName,brainJson});
     const result=require("./safe-job-renumber").safeRenumber({dataDir:DATA_DIR,oldJobId,newJobId});
     if(!["renumbered","already_renumbered"].includes(result.status))return res.status(409).json({ok:false,error:result.reason||result.status});
     Object.assign(jobAliases,jobRenumber.createAliasResolver(DATA_DIR));
     res.json({ok:true,...result});
-  }catch(error){console.error("Safe renumber stopped",error.message);res.status(409).json({ok:false,error:String(error.message||"NummernÃ¤nderung angehalten; bitte PrÃ¼fprotokoll kontrollieren.")})}
+  }catch(error){console.error("Safe renumber stopped",error.message);res.status(409).json({ok:false,error:String(error.message||"Nummernänderung angehalten; bitte Prüfprotokoll kontrollieren.")})}
   finally{renumberBusy=false}
 });
 
@@ -3926,7 +3926,7 @@ app.post("/admin/api/job/:jobId/rename", async (req, res) => {
     const oldDir = path.join(DATA_DIR, oldJobId);
     const newDir = path.join(DATA_DIR, newJobId);
     if (!fs.existsSync(oldDir)) return res.status(404).json({ ok: false, error: "Source job not found" });
-    if (fs.existsSync(newDir)) return res.status(409).json({ ok: false, error: "Diese Baustellennummer existiert bereits. Bitte ZusammenfÃƒÂ¼hren verwenden." });
+    if (fs.existsSync(newDir)) return res.status(409).json({ ok: false, error: "Diese Baustellennummer existiert bereits. Bitte ZusammenfÃ¼hren verwenden." });
 
     await fsp.rename(oldDir, newDir);
     const deletedGeneratedPdfs = await deleteGeneratedPdfsForJob(newJobId);
@@ -3936,7 +3936,7 @@ app.post("/admin/api/job/:jobId/rename", async (req, res) => {
   }
 });
 
-// Admin API: Baustellen zusammenfÃƒÂ¼hren (Quelle in Ziel verschieben)
+// Admin API: Baustellen zusammenfÃ¼hren (Quelle in Ziel verschieben)
 app.post("/admin/api/job/:jobId/merge", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   try {
@@ -4027,16 +4027,16 @@ async function emptyJobDeletionReasons(jobId) {
   const hasRecordedHours = calculation.actualHours > .005 || calculation.actualRegieHours > .005;
   const reasons = [];
   if (hasRecordedHours) reasons.push("Erfasste Arbeits- oder Regiestunden");
-  if (hasPlanning) reasons.push("PlanungseintrÃ¤ge");
+  if (hasPlanning) reasons.push("Planungseinträge");
   if (hasTimeEvents) reasons.push("Zeitbuchungen auf dieser Baustelle");
   const [archive,reviews]=await Promise.all(["project-time-archive.json","day-review-entries.json"].map(file=>
     fsp.readFile(path.join(DATA_DIR,"_kristine",file),"utf8").then(JSON.parse).catch(error=>{if(error.code==="ENOENT")return [];throw error;})));
   if(archive.some(row=>row.segments?.some(segment=>String(segment.jobId||"")===jobId)))reasons.push("Archivierte Baustellenzeiten");
-  if(reviews.some(row=>String(row.jobId||"")===jobId))reasons.push("VerknÃ¼pfte Tagesbuchungen");
+  if(reviews.some(row=>String(row.jobId||"")===jobId))reasons.push("Verknüpfte Tagesbuchungen");
   if(fs.existsSync(offerDraftPath(jobId)))reasons.push("Gespeicherter Angebotsentwurf");
   if (hasRegieReports) reasons.push("Regieberichte");
   if (documentation.some(row=>row?.type!=="regie_report")) reasons.push("Dokumente oder Belege");
-  if (hasWorkData) reasons.push("Bautage mit Inhalt: " + days.slice(0, 5).join(", ") + (days.length > 5 ? " â€¦" : ""));
+  if (hasWorkData) reasons.push("Bautage mit Inhalt: " + days.slice(0, 5).join(", ") + (days.length > 5 ? " …" : ""));
   if (hasFinancialData) reasons.push("Auftragswert oder Sollstunden");
   return reasons;
 }
@@ -4044,14 +4044,14 @@ async function emptyJobDeletionReasons(jobId) {
 app.get("/admin/api/job/:jobId/empty-delete-check", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   const jobId = String(req.params.jobId);
-  if (!isSafeJobId(jobId)) return res.status(400).json({ok:false,error:"UngÃ¼ltige Baustellennummer."});
+  if (!isSafeJobId(jobId)) return res.status(400).json({ok:false,error:"Ungültige Baustellennummer."});
   try {
     await fsp.access(path.join(DATA_DIR,jobId));
     const reasons = await emptyJobDeletionReasons(jobId);
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ok:true,reasons});
   } catch (error) {
-    res.status(error.code==="ENOENT"?404:500).json({ok:false,error:"LÃ¶schprÃ¼fung konnte nicht geladen werden."});
+    res.status(error.code==="ENOENT"?404:500).json({ok:false,error:"Löschprüfung konnte nicht geladen werden."});
   }
 });
 
@@ -4065,7 +4065,7 @@ app.delete("/admin/api/job/:jobId", async (req, res) => {
     if (String(req.query.emptyOnly || "") === "1") {
       const reasons = await emptyJobDeletionReasons(jobId);
       if (reasons.length) {
-        return res.status(409).json({ok:false,error:"LÃ¶schen gesperrt. "+reasons.join(" Â· "),reasons});
+        return res.status(409).json({ok:false,error:"Löschen gesperrt. "+reasons.join(" · "),reasons});
       }
     }
     const sizeBytes = await dirSizeBytes(jobDir);
@@ -4128,17 +4128,17 @@ function emlAttachments(buffer) { const text=buffer.toString("latin1"),rows=[];f
 
 app.get("/admin/api/job/:jobId/documentation", async (req,res)=>{if(!requireAdmin(req,res))return;const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});res.json({ok:true,jobId,items:await readDocumentation(jobId)})});
 app.post("/admin/api/job/:jobId/documentation/regie-reports-billed",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const result=await markRegieReportsBilledByInvoice(jobId,req.body?.reportIds,{id:req.body?.invoiceId,invoiceNumber:String(req.body?.invoiceNumber||"").slice(0,80),kind:String(req.body?.kind||"").slice(0,8),issueDate:String(req.body?.issueDate||"").slice(0,10)});res.json({ok:true,...result})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
-app.post("/admin/api/job/:jobId/documentation/mail", express.raw({type:["message/rfc822","application/vnd.ms-outlook","application/octet-stream"],limit:"25mb"}), async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const body=Buffer.isBuffer(req.body)?req.body:Buffer.from(req.body||"");if(!body.length)return res.status(400).json({ok:false,error:"Maildatei ist leer"});let decodedName=String(req.headers["x-file-name"]||"Mail.eml");try{decodedName=decodeURIComponent(decodedName)}catch{}const originalName=safeDocumentName(decodedName),ext=path.extname(originalName).toLowerCase();if(![".msg",".eml"].includes(ext))return res.status(400).json({ok:false,error:"Bitte eine .msg- oder .eml-Datei verwenden"});const id=`mail-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,dir=documentationDir(jobId);await ensureDir(dir);const storedOriginal=`${id}${ext}`;await fsp.writeFile(path.join(dir,storedOriginal),body);let mail={},attachments=[];if(ext===".msg"){const parsed=parseMsg(body);mail=parsed.mail||{};for(const meta of mail.attachments||[]){const attachment=getMsgAttachment(body,meta.index);if(attachment?.content?.length)attachments.push(attachment)}}else{const text=body.toString("utf8");mail={subject:emlHeader(text,"Subject"),senderEmail:emlHeader(text,"From"),to:emlHeader(text,"To"),sentAt:emlHeader(text,"Date")};attachments=emlAttachments(body)}const savedAttachments=[];for(let i=0;i<attachments.length;i++){const attachment=attachments[i],name=safeDocumentName(attachment.name,`Anlage-${i+1}`),stored=`${id}-a${i}-${name}`;await fsp.writeFile(path.join(dir,stored),attachment.content);const plan=/\.(pdf|dwg|dxf|ifc|plt|dgn)$/i.test(name);savedAttachments.push({name,storedName:stored,kind:plan?"plan":"attachment",size:attachment.content.length,url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(stored)}`})}const item={id,type:"mail",name:originalName,subject:String(mail.subject||originalName),fromName:String(mail.senderName||""),fromEmail:String(mail.senderEmail||""),from:String(mail.senderName||mail.senderEmail||""),to:Array.isArray(mail.to)?mail.to.map(x=>x.label||x.email||x.name).filter(Boolean).join("; "):String(mail.to||""),sentAt:String(mail.sentAt||""),importedAt:new Date().toISOString(),storedName:storedOriginal,url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(storedOriginal)}`,attachments:savedAttachments};const rows=await readDocumentation(jobId);rows.unshift(item);await writeDocumentation(jobId,rows.slice(0,1000));await appendJobHistory(jobId,{type:"mail_imported",title:`Mail abgelegt: ${item.subject}`,detail:`${savedAttachments.length} Anlage(n), davon ${savedAttachments.filter(x=>x.kind==="plan").length} Plan/PlÃ¤ne`,source:"Dokumentation",data:{mailId:id}}).catch(()=>{});res.status(201).json({ok:true,item})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
-app.get("/admin/api/job/:jobId/documentation/file",async(req,res)=>{if(!requireAdmin(req,res))return;const jobId=String(req.params.jobId||""),name=safeDocumentName(req.query.name||"");if(!isSafeJobId(jobId)||!name)return res.status(400).send("UngÃ¼ltige Datei");const file=path.join(documentationDir(jobId),name);if(!fs.existsSync(file))return res.status(404).send("Datei nicht gefunden");res.set("X-Content-Type-Options","nosniff");if(/\.(pdf|png|jpe?g|gif|webp)$/i.test(name))res.sendFile(file);else res.download(file,name)});
+app.post("/admin/api/job/:jobId/documentation/mail", express.raw({type:["message/rfc822","application/vnd.ms-outlook","application/octet-stream"],limit:"25mb"}), async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const body=Buffer.isBuffer(req.body)?req.body:Buffer.from(req.body||"");if(!body.length)return res.status(400).json({ok:false,error:"Maildatei ist leer"});let decodedName=String(req.headers["x-file-name"]||"Mail.eml");try{decodedName=decodeURIComponent(decodedName)}catch{}const originalName=safeDocumentName(decodedName),ext=path.extname(originalName).toLowerCase();if(![".msg",".eml"].includes(ext))return res.status(400).json({ok:false,error:"Bitte eine .msg- oder .eml-Datei verwenden"});const id=`mail-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,dir=documentationDir(jobId);await ensureDir(dir);const storedOriginal=`${id}${ext}`;await fsp.writeFile(path.join(dir,storedOriginal),body);let mail={},attachments=[];if(ext===".msg"){const parsed=parseMsg(body);mail=parsed.mail||{};for(const meta of mail.attachments||[]){const attachment=getMsgAttachment(body,meta.index);if(attachment?.content?.length)attachments.push(attachment)}}else{const text=body.toString("utf8");mail={subject:emlHeader(text,"Subject"),senderEmail:emlHeader(text,"From"),to:emlHeader(text,"To"),sentAt:emlHeader(text,"Date")};attachments=emlAttachments(body)}const savedAttachments=[];for(let i=0;i<attachments.length;i++){const attachment=attachments[i],name=safeDocumentName(attachment.name,`Anlage-${i+1}`),stored=`${id}-a${i}-${name}`;await fsp.writeFile(path.join(dir,stored),attachment.content);const plan=/\.(pdf|dwg|dxf|ifc|plt|dgn)$/i.test(name);savedAttachments.push({name,storedName:stored,kind:plan?"plan":"attachment",size:attachment.content.length,url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(stored)}`})}const item={id,type:"mail",name:originalName,subject:String(mail.subject||originalName),fromName:String(mail.senderName||""),fromEmail:String(mail.senderEmail||""),from:String(mail.senderName||mail.senderEmail||""),to:Array.isArray(mail.to)?mail.to.map(x=>x.label||x.email||x.name).filter(Boolean).join("; "):String(mail.to||""),sentAt:String(mail.sentAt||""),importedAt:new Date().toISOString(),storedName:storedOriginal,url:`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(storedOriginal)}`,attachments:savedAttachments};const rows=await readDocumentation(jobId);rows.unshift(item);await writeDocumentation(jobId,rows.slice(0,1000));await appendJobHistory(jobId,{type:"mail_imported",title:`Mail abgelegt: ${item.subject}`,detail:`${savedAttachments.length} Anlage(n), davon ${savedAttachments.filter(x=>x.kind==="plan").length} Plan/Pläne`,source:"Dokumentation",data:{mailId:id}}).catch(()=>{});res.status(201).json({ok:true,item})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
+app.get("/admin/api/job/:jobId/documentation/file",async(req,res)=>{if(!requireAdmin(req,res))return;const jobId=String(req.params.jobId||""),name=safeDocumentName(req.query.name||"");if(!isSafeJobId(jobId)||!name)return res.status(400).send("Ungültige Datei");const file=path.join(documentationDir(jobId),name);if(!fs.existsSync(file))return res.status(404).send("Datei nicht gefunden");res.set("X-Content-Type-Options","nosniff");if(/\.(pdf|png|jpe?g|gif|webp)$/i.test(name))res.sendFile(file);else res.download(file,name)});
 app.post("/admin/api/job/:jobId/documentation/regie-comparison.pdf",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const rows=groupRegieComparisonRows((Array.isArray(req.body?.rows)?req.body.rows:[]).slice(0,2000).map(x=>({date:String(x.date||"").slice(0,10),dateLabel:String(x.dateLabel||"").slice(0,20),name:String(x.name||"").slice(0,120),stamped:Number(x.stamped)||0,regie:x.regie===null?null:(Number(x.regie)||0),diff:x.diff===null?null:(Number(x.diff)||0),number:String(x.number||"").slice(0,80),noReport:!!x.noReport}))),payload={jobId,jobName:String(req.body?.jobName||"").slice(0,160),rows,totalStamped:rows.reduce((s,x)=>s+x.stamped,0),totalRegie:rows.reduce((s,x)=>s+(x.regie===null?0:x.regie),0),totalDiff:rows.reduce((s,x)=>s+(x.diff===null?0:x.diff),0),laborTotal:Number(req.body?.laborTotal)||0,materialTotal:Number(req.body?.materialTotal)||0},pdf=await createRegieComparisonPdf(payload);res.setHeader("Content-Type","application/pdf");res.setHeader("Content-Disposition",`attachment; filename="Stundenabgleich_${safeDocumentName(jobId)}.pdf"`);res.send(pdf)}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
-app.post("/admin/api/job/:jobId/documentation/regie.xlsx",async(req,res)=>{if(!requireAdmin(req,res))return;try{if(!XLSX)throw new Error("Excel-Export ist auf dem Server derzeit nicht verfÃ¼gbar");const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const clean=(value,max=300)=>String(value??"").trim().slice(0,max),safeNumber=(value,max)=>{const number=Number(value);return Number.isFinite(number)?Math.max(0,Math.min(max,number)):0},rows=(Array.isArray(req.body?.rows)?req.body.rows:[]).slice(0,5000).map(x=>{const dateText=clean(x.date,10),date=/^\d{4}-\d{2}-\d{2}$/.test(dateText)?new Date(`${dateText}T12:00:00Z`):"";return [clean(x.number,120),date,clean(x.people,500),safeNumber(x.hours,100000),safeNumber(x.materialValue,100000000),clean(x.status,120)]}),worksheet=XLSX.utils.aoa_to_sheet([["Nr.","Datum","Wer","Std.","Materialwert","Status"],...rows],{cellDates:true});worksheet["!cols"]=[{wch:18},{wch:13},{wch:42},{wch:12},{wch:17},{wch:28}];worksheet["!autofilter"]={ref:worksheet["!ref"]||"A1:F1"};for(let index=2;index<=rows.length+1;index++){if(worksheet[`B${index}`])worksheet[`B${index}`].z="dd.mm.yyyy";if(worksheet[`D${index}`])worksheet[`D${index}`].z="0.00";if(worksheet[`E${index}`])worksheet[`E${index}`].z='#,##0.00 [$â‚¬-407]'}const workbook=XLSX.utils.book_new();XLSX.utils.book_append_sheet(workbook,worksheet,"Regieberichte");const buffer=XLSX.write(workbook,{type:"buffer",bookType:"xlsx"});res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");res.setHeader("Content-Disposition",`attachment; filename="Regieberichte_${safeDocumentName(jobId)}.xlsx"`);res.send(buffer)}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
+app.post("/admin/api/job/:jobId/documentation/regie.xlsx",async(req,res)=>{if(!requireAdmin(req,res))return;try{if(!XLSX)throw new Error("Excel-Export ist auf dem Server derzeit nicht verfügbar");const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const clean=(value,max=300)=>String(value??"").trim().slice(0,max),safeNumber=(value,max)=>{const number=Number(value);return Number.isFinite(number)?Math.max(0,Math.min(max,number)):0},rows=(Array.isArray(req.body?.rows)?req.body.rows:[]).slice(0,5000).map(x=>{const dateText=clean(x.date,10),date=/^\d{4}-\d{2}-\d{2}$/.test(dateText)?new Date(`${dateText}T12:00:00Z`):"";return [clean(x.number,120),date,clean(x.people,500),safeNumber(x.hours,100000),safeNumber(x.materialValue,100000000),clean(x.status,120)]}),worksheet=XLSX.utils.aoa_to_sheet([["Nr.","Datum","Wer","Std.","Materialwert","Status"],...rows],{cellDates:true});worksheet["!cols"]=[{wch:18},{wch:13},{wch:42},{wch:12},{wch:17},{wch:28}];worksheet["!autofilter"]={ref:worksheet["!ref"]||"A1:F1"};for(let index=2;index<=rows.length+1;index++){if(worksheet[`B${index}`])worksheet[`B${index}`].z="dd.mm.yyyy";if(worksheet[`D${index}`])worksheet[`D${index}`].z="0.00";if(worksheet[`E${index}`])worksheet[`E${index}`].z='#,##0.00 [$€-407]'}const workbook=XLSX.utils.book_new();XLSX.utils.book_append_sheet(workbook,worksheet,"Regieberichte");const buffer=XLSX.write(workbook,{type:"buffer",bookType:"xlsx"});res.setHeader("Content-Type","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");res.setHeader("Content-Disposition",`attachment; filename="Regieberichte_${safeDocumentName(jobId)}.xlsx"`);res.send(buffer)}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
 app.post("/admin/api/job/:jobId/economy/gross-profit.pdf",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const safeNumber=(value,max=100000000)=>Math.max(0,Math.min(max,Number(value)||0)),rows=(Array.isArray(req.body?.rows)?req.body.rows:[]).slice(0,200).map(row=>{const hours=safeNumber(row?.hours,1000000),wageRate=safeNumber(row?.wageRate,10000),gkRate=safeNumber(row?.gkRate,10000),wageCost=hours*wageRate,gkCost=hours*gkRate;return{name:String(row?.name||"Unbekannt").trim().slice(0,120),hours,wageRate,wageCost,gkRate,gkCost,totalCost:wageCost+gkCost,matched:row?.matched!==false}}),wageTotal=rows.reduce((sum,row)=>sum+row.wageCost,0),gkTotal=rows.reduce((sum,row)=>sum+row.gkCost,0),employeeTotal=wageTotal+gkTotal,documentNet=safeNumber(req.body?.documentNet),materialEk=safeNumber(req.body?.materialEk),payload={jobId,jobName:String(req.body?.jobName||"").trim().slice(0,160),createdAt:new Date().toLocaleString("de-AT",{timeZone:"Europe/Vienna"}),rows,wageTotal,gkTotal,employeeTotal,documentNet,materialEk,grossProfit:documentNet-employeeTotal-materialEk},pdf=await createGrossProfitPdf(payload);res.setHeader("Content-Type","application/pdf");res.setHeader("Content-Disposition",`attachment; filename="Ertrag_${safeDocumentName(jobId)}.pdf"`);res.send(pdf)}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
-app.post("/admin/api/job/:jobId/documentation/regie-report-sync",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const cleanText=(value,max=500)=>String(value||"").trim().slice(0,max),cleanNumber=(value,min=0,max=10000000)=>Math.max(min,Math.min(max,Number(value)||0)),cleanDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||"").slice(0,10))?String(value).slice(0,10):"",cleanTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value||""))?String(value):"",incoming=(Array.isArray(req.body?.reports)?req.body.reports:[]).map(raw=>{const sourceId=cleanText(raw.sourceId,80),reportNumber=cleanText(raw.reportNumber||raw.name,120),employeeDetails=(Array.isArray(raw.employeeDetails)?raw.employeeDetails:[]).slice(0,100).map(person=>({employeeIndex:Math.trunc(cleanNumber(person.employeeIndex,0,10000000)),employeeNumber:cleanText(person.employeeNumber,40),name:cleanText(person.name,160),hours:cleanNumber(person.hours,0,1000),cost:cleanNumber(person.cost),unitPrice:cleanNumber(person.unitPrice,0,10000),from:cleanTime(person.from),to:cleanTime(person.to)})),materials=(Array.isArray(raw.materials)?raw.materials:[]).slice(0,500).map(material=>({sourceId:cleanText(material.sourceId,80),materialIndex:Math.trunc(cleanNumber(material.materialIndex,0,100000000)),name:cleanText(material.name||"Material",250),quantity:cleanNumber(material.quantity,0,1000000),unit:cleanText(material.unit,20),unitPrice:cleanNumber(material.unitPrice),cost:cleanNumber(material.cost),purchaseUnitPrice:cleanNumber(material.purchaseUnitPrice),purchaseCost:cleanNumber(material.purchaseCost),markupPercent:cleanNumber(material.markupPercent,0,10000),note:cleanText(material.note,1000)}));return {id:`ww-regie-${crypto.createHash("sha1").update(sourceId||`${jobId}|${reportNumber}|${raw.reportDate||""}`).digest("hex").slice(0,20)}`,type:"regie_report",source:"WW",projectNumber:cleanText(raw.projectNumber||jobId,40),sourceId,projectNumber:jobId,reportNumber,name:cleanText(raw.name||reportNumber,120),sheetNumber:cleanText(raw.sheetNumber,20),reportDate:cleanDate(raw.reportDate),changedAt:cleanText(raw.changedAt,40),statusCode:Math.trunc(cleanNumber(raw.statusCode,0,1000)),statusLabel:cleanText(raw.statusLabel,80),description:cleanText(raw.description,12000),note:cleanText(raw.note,3000),materialFlatPercent:cleanNumber(raw.materialFlatPercent,0,10000),billedDocumentId:cleanText(raw.billedDocumentId,80),billedDocumentType:Math.trunc(cleanNumber(raw.billedDocumentType,0,1000)),employees:employeeDetails.map(x=>x.name).filter(Boolean).join(", "),employeeDetails,materials,totalHours:cleanNumber(raw.totalHours,0,100000),laborCost:cleanNumber(raw.laborCost),materialCost:cleanNumber(raw.materialCost),materialTotal:cleanNumber(raw.materialCost??raw.materialTotal),totalNet:cleanNumber(raw.totalNet),syncedAt:new Date().toISOString()}}).filter(x=>x.sourceId&&x.reportNumber),rows=await readDocumentation(jobId),key=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]+/g,""),created=[],updated=[];for(const item of incoming){let index=rows.findIndex(row=>row.type==="regie_report"&&row.source==="WW"&&String(row.sourceId||"")===item.sourceId);if(index<0)index=rows.findIndex(row=>row.type==="regie_report"&&(!row.projectNumber||row.projectNumber===item.projectNumber)&&key(row.reportNumber)===key(item.reportNumber));if(index>=0){const old=rows[index];rows[index]={...old,...item,id:old.id||item.id,storedName:old.storedName,url:old.url,sourceSummaryId:old.sourceSummaryId,importedAt:old.importedAt||item.syncedAt};updated.push(rows[index])}else{item.importedAt=item.syncedAt;rows.unshift(item);created.push(item)}}await writeDocumentation(jobId,rows);if(incoming.length)await appendJobHistory(jobId,{type:"ww_regie_synced",title:`${incoming.length} WinWorker-Rapport(e) synchronisiert`,detail:`${created.length} neu Â· ${updated.length} aktualisiert Â· TÃ¤tigkeit, Stunden, Material und Preise Ã¼bernommen`,source:"WinWorker",data:{created:created.length,updated:updated.length,sourceIds:incoming.map(x=>x.sourceId)}}).catch(()=>{});res.json({ok:true,count:incoming.length,created:created.length,updated:updated.length,items:incoming})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
-app.post("/admin/api/job/:jobId/documentation/regie-report-deduplicate",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const cleanup=await removeDuplicateRegiePdfRows(jobId,await readDocumentation(jobId));await writeDocumentation(jobId,cleanup.rows.slice(0,1000));if(cleanup.removedCount)await appendJobHistory(jobId,{type:"regie_pdf_duplicates_removed",title:`${cleanup.removedCount} PDF-Dublette(n) entfernt`,detail:"Der zugehÃ¶rige WinWorker-Rapport bleibt vollstÃ¤ndig erhalten.",source:"Dokumentation",data:cleanup}).catch(()=>{});res.json({ok:true,...cleanup,rows:undefined})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
-app.patch("/admin/api/job/:jobId/documentation/regie-report/:reportId/status",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||""),reportId=String(req.params.reportId||"");if(!isSafeJobId(jobId)||!reportId||reportId.length>160)return res.status(400).json({ok:false,error:"UngÃ¼ltiger Regiebericht."});const billingStatus=String(req.body?.billingStatus||"").toLowerCase();if(!["","open","billed"].includes(billingStatus))return res.status(400).json({ok:false,error:"UngÃ¼ltiger Abrechnungsstatus."});const rows=await readDocumentation(jobId),index=rows.findIndex(row=>row?.type==="regie_report"&&String(row.id||"")===reportId);if(index<0)return res.status(404).json({ok:false,error:"Regiebericht nicht gefunden."});if(billingStatus==="billed"&&rows[index].pricePending)return res.status(409).json({ok:false,error:"Preis offen â€“ noch nicht verrechenbar."});if(billingStatus)rows[index]={...rows[index],billingStatus,billingStatusChangedAt:new Date().toISOString()};else{rows[index]={...rows[index]};delete rows[index].billingStatus;delete rows[index].billingStatusChangedAt}await writeDocumentation(jobId,rows);await appendJobHistory(jobId,{type:"regie_billing_status_changed",title:`Regiebericht ${rows[index].reportNumber||rows[index].name||reportId}: ${billingStatus==="billed"?"abgerechnet":billingStatus==="open"?"offen":"automatisch"}`,detail:"Der Abrechnungsstatus wurde in KRISTINE festgelegt.",source:"admin",data:{reportId,billingStatus}}).catch(()=>{});res.json({ok:true,item:rows[index]})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
+app.post("/admin/api/job/:jobId/documentation/regie-report-sync",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const cleanText=(value,max=500)=>String(value||"").trim().slice(0,max),cleanNumber=(value,min=0,max=10000000)=>Math.max(min,Math.min(max,Number(value)||0)),cleanDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||"").slice(0,10))?String(value).slice(0,10):"",cleanTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value||""))?String(value):"",incoming=(Array.isArray(req.body?.reports)?req.body.reports:[]).map(raw=>{const sourceId=cleanText(raw.sourceId,80),reportNumber=cleanText(raw.reportNumber||raw.name,120),employeeDetails=(Array.isArray(raw.employeeDetails)?raw.employeeDetails:[]).slice(0,100).map(person=>({employeeIndex:Math.trunc(cleanNumber(person.employeeIndex,0,10000000)),employeeNumber:cleanText(person.employeeNumber,40),name:cleanText(person.name,160),hours:cleanNumber(person.hours,0,1000),cost:cleanNumber(person.cost),unitPrice:cleanNumber(person.unitPrice,0,10000),from:cleanTime(person.from),to:cleanTime(person.to)})),materials=(Array.isArray(raw.materials)?raw.materials:[]).slice(0,500).map(material=>({sourceId:cleanText(material.sourceId,80),materialIndex:Math.trunc(cleanNumber(material.materialIndex,0,100000000)),name:cleanText(material.name||"Material",250),quantity:cleanNumber(material.quantity,0,1000000),unit:cleanText(material.unit,20),unitPrice:cleanNumber(material.unitPrice),cost:cleanNumber(material.cost),purchaseUnitPrice:cleanNumber(material.purchaseUnitPrice),purchaseCost:cleanNumber(material.purchaseCost),markupPercent:cleanNumber(material.markupPercent,0,10000),note:cleanText(material.note,1000)}));return {id:`ww-regie-${crypto.createHash("sha1").update(sourceId||`${jobId}|${reportNumber}|${raw.reportDate||""}`).digest("hex").slice(0,20)}`,type:"regie_report",source:"WW",projectNumber:cleanText(raw.projectNumber||jobId,40),sourceId,projectNumber:jobId,reportNumber,name:cleanText(raw.name||reportNumber,120),sheetNumber:cleanText(raw.sheetNumber,20),reportDate:cleanDate(raw.reportDate),changedAt:cleanText(raw.changedAt,40),statusCode:Math.trunc(cleanNumber(raw.statusCode,0,1000)),statusLabel:cleanText(raw.statusLabel,80),description:cleanText(raw.description,12000),note:cleanText(raw.note,3000),materialFlatPercent:cleanNumber(raw.materialFlatPercent,0,10000),billedDocumentId:cleanText(raw.billedDocumentId,80),billedDocumentType:Math.trunc(cleanNumber(raw.billedDocumentType,0,1000)),employees:employeeDetails.map(x=>x.name).filter(Boolean).join(", "),employeeDetails,materials,totalHours:cleanNumber(raw.totalHours,0,100000),laborCost:cleanNumber(raw.laborCost),materialCost:cleanNumber(raw.materialCost),materialTotal:cleanNumber(raw.materialCost??raw.materialTotal),totalNet:cleanNumber(raw.totalNet),syncedAt:new Date().toISOString()}}).filter(x=>x.sourceId&&x.reportNumber),rows=await readDocumentation(jobId),key=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]+/g,""),created=[],updated=[];for(const item of incoming){let index=rows.findIndex(row=>row.type==="regie_report"&&row.source==="WW"&&String(row.sourceId||"")===item.sourceId);if(index<0)index=rows.findIndex(row=>row.type==="regie_report"&&(!row.projectNumber||row.projectNumber===item.projectNumber)&&key(row.reportNumber)===key(item.reportNumber));if(index>=0){const old=rows[index];rows[index]={...old,...item,id:old.id||item.id,storedName:old.storedName,url:old.url,sourceSummaryId:old.sourceSummaryId,importedAt:old.importedAt||item.syncedAt};updated.push(rows[index])}else{item.importedAt=item.syncedAt;rows.unshift(item);created.push(item)}}await writeDocumentation(jobId,rows);if(incoming.length)await appendJobHistory(jobId,{type:"ww_regie_synced",title:`${incoming.length} WinWorker-Rapport(e) synchronisiert`,detail:`${created.length} neu · ${updated.length} aktualisiert · Tätigkeit, Stunden, Material und Preise übernommen`,source:"WinWorker",data:{created:created.length,updated:updated.length,sourceIds:incoming.map(x=>x.sourceId)}}).catch(()=>{});res.json({ok:true,count:incoming.length,created:created.length,updated:updated.length,items:incoming})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
+app.post("/admin/api/job/:jobId/documentation/regie-report-deduplicate",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const cleanup=await removeDuplicateRegiePdfRows(jobId,await readDocumentation(jobId));await writeDocumentation(jobId,cleanup.rows.slice(0,1000));if(cleanup.removedCount)await appendJobHistory(jobId,{type:"regie_pdf_duplicates_removed",title:`${cleanup.removedCount} PDF-Dublette(n) entfernt`,detail:"Der zugehörige WinWorker-Rapport bleibt vollständig erhalten.",source:"Dokumentation",data:cleanup}).catch(()=>{});res.json({ok:true,...cleanup,rows:undefined})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
+app.patch("/admin/api/job/:jobId/documentation/regie-report/:reportId/status",async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||""),reportId=String(req.params.reportId||"");if(!isSafeJobId(jobId)||!reportId||reportId.length>160)return res.status(400).json({ok:false,error:"Ungültiger Regiebericht."});const billingStatus=String(req.body?.billingStatus||"").toLowerCase();if(!["","open","billed"].includes(billingStatus))return res.status(400).json({ok:false,error:"Ungültiger Abrechnungsstatus."});const rows=await readDocumentation(jobId),index=rows.findIndex(row=>row?.type==="regie_report"&&String(row.id||"")===reportId);if(index<0)return res.status(404).json({ok:false,error:"Regiebericht nicht gefunden."});if(billingStatus==="billed"&&rows[index].pricePending)return res.status(409).json({ok:false,error:"Preis offen – noch nicht verrechenbar."});if(billingStatus)rows[index]={...rows[index],billingStatus,billingStatusChangedAt:new Date().toISOString()};else{rows[index]={...rows[index]};delete rows[index].billingStatus;delete rows[index].billingStatusChangedAt}await writeDocumentation(jobId,rows);await appendJobHistory(jobId,{type:"regie_billing_status_changed",title:`Regiebericht ${rows[index].reportNumber||rows[index].name||reportId}: ${billingStatus==="billed"?"abgerechnet":billingStatus==="open"?"offen":"automatisch"}`,detail:"Der Abrechnungsstatus wurde in KRISTINE festgelegt.",source:"admin",data:{reportId,billingStatus}}).catch(()=>{});res.json({ok:true,item:rows[index]})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
 app.post("/admin/api/job/:jobId/documentation/regie-report",express.raw({type:["application/pdf","application/octet-stream"],limit:"25mb"}),async(req,res)=>{if(!requireAdmin(req,res))return;try{const jobId=String(req.params.jobId||"");if(!isSafeJobId(jobId))return res.status(400).json({ok:false,error:"Invalid jobId"});const body=Buffer.isBuffer(req.body)?req.body:Buffer.from(req.body||"");if(!body.length)return res.status(400).json({ok:false,error:"PDF ist leer"});const dec=key=>{let value=String(req.headers[key]||"");try{value=decodeURIComponent(value)}catch{}return value.trim()},originalName=safeDocumentName(dec("x-file-name"),"Regiebericht.pdf");if(path.extname(originalName).toLowerCase()!==".pdf")return res.status(400).json({ok:false,error:"Bitte einen Regiebericht als PDF verwenden"});const id=`regie-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`,storedName=`${id}.pdf`,dir=documentationDir(jobId),importedAt=new Date().toISOString(),url=`/admin/api/job/${encodeURIComponent(jobId)}/documentation/file?name=${encodeURIComponent(storedName)}`;let extracted=[],pdfMetadata={};try{extracted=await extractRegieReportsFromPdf(body,pdfMetadata)}catch(parseError){console.error("regie_summary_parse_error",{jobId,error:String(parseError?.message||parseError)})}
-if(pdfMetadata.projectNumbers?.length){const meta=await readJobMeta(jobId);const linked=new Set([jobId,String(meta.wwProjectNumber||""),...(meta.wwProjectLinks||[]).map(link=>String(link.projectNumber||""))]);const foreign=pdfMetadata.projectNumbers.filter(number=>!linked.has(number));if(foreign.length)return res.status(409).json({ok:false,error:"Regiebericht gehÃ¶rt laut PDF zu Projekt "+foreign.join(", ")+". Bitte dort Ã¼bernehmen."});}
-await ensureDir(dir);await fsp.writeFile(path.join(dir,storedName),body);const items=extracted.length>1?extracted.map((row,index)=>({id:`${id}-${index+1}`,type:"regie_report",name:originalName,...row,importedAt,storedName,url,sourceSummaryId:id})): [{id,type:"regie_report",name:originalName,reportNumber:extracted[0]?.reportNumber||dec("x-report-number"),employees:extracted[0]?.employees||dec("x-employees"),totalHours:extracted[0]?.totalHours||Math.max(0,Number(dec("x-total-hours").replace(",","."))||0),materialTotal:extracted[0]?.materialTotal||dec("x-material-total"),reportDate:extracted[0]?.reportDate||dec("x-report-date"),importedAt,storedName,url}];let rows=await readDocumentation(jobId);if(extracted.length>1)rows=rows.filter(x=>!(x.type==="regie_report"&&x.name===originalName&&!x.sourceSummaryId&&!Array.isArray(x.employeeDetails)));const known=new Set(rows.filter(x=>x.type==="regie_report").map(x=>String(x.reportNumber||"")).filter(Boolean)),fresh=items.filter(x=>!x.reportNumber||!known.has(String(x.reportNumber)));rows.unshift(...fresh);await writeDocumentation(jobId,rows.slice(0,1000));await appendJobHistory(jobId,{type:"regie_report_imported",title:extracted.length>1?`${fresh.length} Rapporte aus ${originalName} importiert`:`Regiebericht ${fresh[0]?.reportNumber||originalName} importiert`,detail:extracted.length>1?`Sammelaufstellung automatisch getrennt Â· ${items.length-fresh.length} Duplikat(e) Ã¼bersprungen`:`${fresh[0]?.employees||"Mitarbeiter offen"} Â· ${fresh[0]?.totalHours||0} h Â· Material ${fresh[0]?.materialTotal||"offen"}`,source:"Dokumentation",data:{reportId:id,count:fresh.length}}).catch(()=>{});res.status(201).json({ok:true,item:fresh[0]||null,items:fresh,extracted:extracted.length,duplicates:items.length-fresh.length})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
+if(pdfMetadata.projectNumbers?.length){const meta=await readJobMeta(jobId);const linked=new Set([jobId,String(meta.wwProjectNumber||""),...(meta.wwProjectLinks||[]).map(link=>String(link.projectNumber||""))]);const foreign=pdfMetadata.projectNumbers.filter(number=>!linked.has(number));if(foreign.length)return res.status(409).json({ok:false,error:"Regiebericht gehört laut PDF zu Projekt "+foreign.join(", ")+". Bitte dort übernehmen."});}
+await ensureDir(dir);await fsp.writeFile(path.join(dir,storedName),body);const items=extracted.length>1?extracted.map((row,index)=>({id:`${id}-${index+1}`,type:"regie_report",name:originalName,...row,importedAt,storedName,url,sourceSummaryId:id})): [{id,type:"regie_report",name:originalName,reportNumber:extracted[0]?.reportNumber||dec("x-report-number"),employees:extracted[0]?.employees||dec("x-employees"),totalHours:extracted[0]?.totalHours||Math.max(0,Number(dec("x-total-hours").replace(",","."))||0),materialTotal:extracted[0]?.materialTotal||dec("x-material-total"),reportDate:extracted[0]?.reportDate||dec("x-report-date"),importedAt,storedName,url}];let rows=await readDocumentation(jobId);if(extracted.length>1)rows=rows.filter(x=>!(x.type==="regie_report"&&x.name===originalName&&!x.sourceSummaryId&&!Array.isArray(x.employeeDetails)));const known=new Set(rows.filter(x=>x.type==="regie_report").map(x=>String(x.reportNumber||"")).filter(Boolean)),fresh=items.filter(x=>!x.reportNumber||!known.has(String(x.reportNumber)));rows.unshift(...fresh);await writeDocumentation(jobId,rows.slice(0,1000));await appendJobHistory(jobId,{type:"regie_report_imported",title:extracted.length>1?`${fresh.length} Rapporte aus ${originalName} importiert`:`Regiebericht ${fresh[0]?.reportNumber||originalName} importiert`,detail:extracted.length>1?`Sammelaufstellung automatisch getrennt · ${items.length-fresh.length} Duplikat(e) übersprungen`:`${fresh[0]?.employees||"Mitarbeiter offen"} · ${fresh[0]?.totalHours||0} h · Material ${fresh[0]?.materialTotal||"offen"}`,source:"Dokumentation",data:{reportId:id,count:fresh.length}}).catch(()=>{});res.status(201).json({ok:true,item:fresh[0]||null,items:fresh,extracted:extracted.length,duplicates:items.length-fresh.length})}catch(error){res.status(500).json({ok:false,error:String(error?.message||error)})}});
 
 // Admin API: days for job
 app.get("/admin/api/job/:jobId/days", async (req, res) => {
@@ -4153,8 +4153,8 @@ app.get("/admin/api/job/:jobId/days", async (req, res) => {
     for (const day of days) {
       const dayDir = resolveExistingDayDir(jobId, day);
       const stats = fs.existsSync(dayDir) ? await readLogStats(dayDir) : { items: 0, images: 0, audio: 0, pdfs: 0 };
-      // EinschlieÃŸlich zentraler KGO-Medien; listJobMedia enthÃ¤lt zugleich die
-      // klassischen Dateien im Baustellenordner und vermeidet DoppelzÃ¤hlungen.
+      // Einschließlich zentraler KGO-Medien; listJobMedia enthält zugleich die
+      // klassischen Dateien im Baustellenordner und vermeidet Doppelzählungen.
       stats.images = jobMedia.filter((item) => item.date === day && item.kind === "photo").length;
       stats.videos = jobMedia.filter((item) => item.date === day && item.kind === "video").length;
       const pdfPath = path.join(dayDir, `Baustellenprotokoll_${jobId}_${day}.pdf`);
@@ -4252,7 +4252,7 @@ app.post("/admin/api/job/:jobId/day/:day/build", async (req, res) => {
 app.get("/admin/api/job/:jobId/cover.pdf", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   const jobId = String(req.params.jobId || "");
-  if (!isSafeJobId(jobId) || isInternalJobId(jobId)) return res.status(400).send("UngÃ¼ltige Baustellennummer.");
+  if (!isSafeJobId(jobId) || isInternalJobId(jobId)) return res.status(400).send("Ungültige Baustellennummer.");
   if (!fs.existsSync(path.join(DATA_DIR, jobId))) return res.status(404).send("Baustelle nicht gefunden.");
   try {
     const meta = await readJobMeta(jobId);
@@ -4394,16 +4394,16 @@ function austrianHolidays(year) {
   const easter = easterSundayUTC(year);
   return cleanHolidayRows([
     {date:`${year}-01-01`,name:"Neujahr"},
-    {date:`${year}-01-06`,name:"Heilige Drei KÃƒÂ¶nige"},
+    {date:`${year}-01-06`,name:"Heilige Drei KÃ¶nige"},
     {date:addUtcDays(easter,1),name:"Ostermontag"},
     {date:`${year}-05-01`,name:"Staatsfeiertag"},
     {date:addUtcDays(easter,39),name:"Christi Himmelfahrt"},
     {date:addUtcDays(easter,50),name:"Pfingstmontag"},
     {date:addUtcDays(easter,60),name:"Fronleichnam"},
-    {date:`${year}-08-15`,name:"MariÃƒÂ¤ Himmelfahrt"},
+    {date:`${year}-08-15`,name:"MariÃ¤ Himmelfahrt"},
     {date:`${year}-10-26`,name:"Nationalfeiertag"},
     {date:`${year}-11-01`,name:"Allerheiligen"},
-    {date:`${year}-12-08`,name:"MariÃƒÂ¤ EmpfÃƒÂ¤ngnis"},
+    {date:`${year}-12-08`,name:"MariÃ¤ EmpfÃ¤ngnis"},
     {date:`${year}-12-25`,name:"Christtag"},
     {date:`${year}-12-26`,name:"Stefanitag"}
   ]);
@@ -4416,7 +4416,7 @@ function ideasPath() { return path.join(systemDataDir(), "ideas.json"); }
 async function readJsonArrayFile(file) { try { const d=JSON.parse(await fsp.readFile(file,"utf8")); return Array.isArray(d)?d:[]; } catch { return []; } }
 async function writeJsonArrayFile(file, rows) { await ensureDir(systemDataDir()); await fsp.writeFile(file, JSON.stringify(rows,null,2), "utf8"); }
 function uid(prefix="id") { return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`; }
-function cleanVehicleDocuments(value){if(!Array.isArray(value))return [];let size=0;return value.map(d=>{const data=String(d.data||'');if(!/^data:[^,]*;base64,[A-Za-z0-9+/]*={0,2}$/.test(data))throw new Error('UngÃ¼ltige Fahrzeugdatei');const bytes=Buffer.from(data.slice(data.indexOf(',')+1),'base64').length;size+=bytes;if(size>15*1024*1024)throw new Error('Fahrzeugdateien Ã¼berschreiten 15 MB');return {name:String(d.name||'Datei').replace(/[\\/]/g,'_').slice(0,200),data,size:bytes}})}
+function cleanVehicleDocuments(value){if(!Array.isArray(value))return [];let size=0;return value.map(d=>{const data=String(d.data||'');if(!/^data:[^,]*;base64,[A-Za-z0-9+/]*={0,2}$/.test(data))throw new Error('Ungültige Fahrzeugdatei');const bytes=Buffer.from(data.slice(data.indexOf(',')+1),'base64').length;size+=bytes;if(size>15*1024*1024)throw new Error('Fahrzeugdateien überschreiten 15 MB');return {name:String(d.name||'Datei').replace(/[\\/]/g,'_').slice(0,200),data,size:bytes}})}
 function cleanVehicle(v={}, id="") { return {
   id: String(id || v.id || uid("vehicle")).slice(0,80),
   label: String(v.label||"").trim().slice(0,100), plate: String(v.plate||"").trim().slice(0,30),
@@ -4508,10 +4508,10 @@ const DEFAULT_WORKTIME_MODELS = [
     active: true,
     systemProtected: true,
     payrollTargetHoursWeekday: 7.8,
-    description: "Planung nach Modellstunden. Winter: JÃ¤nner bis MÃƒÂ¤rz, Freitag frei. Sommer: April bis Dezember, Freitag 07:00Ã¢â‚¬â€œ14:15. Monatlicher Stundenzettel: Montag bis Freitag immer 7,8 Sollstunden.",
+    description: "Planung nach Modellstunden. Winter: Jänner bis MÃ¤rz, Freitag frei. Sommer: April bis Dezember, Freitag 07:00â€“14:15. Monatlicher Stundenzettel: Montag bis Freitag immer 7,8 Sollstunden.",
     seasons: [
       {
-        id: "winter", name: "Winter (JÃ¤nnerâ€“MÃ¤rz)", months: [1,2,3],
+        id: "winter", name: "Winter (Jänner–März)", months: [1,2,3],
         weekdays: {
           "1": { from: "07:00", to: "17:00", lunchBreakMinutes: 30, otherBreakMinutes: 15, targetHours: 9.25, payrollTargetHours: 7.8 },
           "2": { from: "07:00", to: "17:00", lunchBreakMinutes: 30, otherBreakMinutes: 15, targetHours: 9.25, payrollTargetHours: 7.8 },
@@ -4521,7 +4521,7 @@ const DEFAULT_WORKTIME_MODELS = [
         }
       },
       {
-        id: "summer", name: "Sommer (Aprilâ€“Dezember)", months: [4,5,6,7,8,9,10,11,12],
+        id: "summer", name: "Sommer (April–Dezember)", months: [4,5,6,7,8,9,10,11,12],
         weekdays: {
           "1": { from: "07:00", to: "17:00", lunchBreakMinutes: 30, otherBreakMinutes: 15, targetHours: 9.25, payrollTargetHours: 7.8 },
           "2": { from: "07:00", to: "17:00", lunchBreakMinutes: 30, otherBreakMinutes: 15, targetHours: 9.25, payrollTargetHours: 7.8 },
@@ -4544,7 +4544,7 @@ async function readWorktimeModels() {
     const data = JSON.parse(await fsp.readFile(p, "utf8"));
     if (!Array.isArray(data) || !data.length) return DEFAULT_WORKTIME_MODELS;
 
-    // FrÃƒÂ¼here KRISTA-Standardversion automatisch auf das vereinbarte Jahresmodell bringen.
+    // FrÃ¼here KRISTA-Standardversion automatisch auf das vereinbarte Jahresmodell bringen.
     const upgraded = data.map(model => {
       if (String(model?.id) !== "krista-standard") return model;
       return DEFAULT_WORKTIME_MODELS[0];
@@ -4596,7 +4596,7 @@ function cleanEmployeeMaster(e, existingId = "") {
     id: String(e?.id || existingId || employeeIdFromName(name)).trim().slice(0, 80),
     name,
     nickname: String(e?.nickname || e?.rufname || "").trim().slice(0, 60),
-    // Als Text speichern: fÃ¼hrende Nullen (z. B. 0026) mÃ¼ssen fÃ¼r Finkzeit erhalten bleiben.
+    // Als Text speichern: führende Nullen (z. B. 0026) müssen für Finkzeit erhalten bleiben.
     finkzeitPersonalNumber: String(e?.finkzeitPersonalNumber ?? e?.personalNumberFinkzeit ?? "").trim().slice(0, 30),
     shortCode: String(e?.shortCode || "").trim().slice(0, 20),
     phone: String(e?.phone || "").trim().slice(0, 40),
@@ -4869,7 +4869,7 @@ app.delete("/admin/api/employees/:employeeId", async (req, res) => {
     const employees = await readEmployees();
     const idx = employees.findIndex(e => String(e.id) === id);
     if (idx < 0) return res.status(404).json({ ok: false, error: "Mitarbeiter nicht gefunden" });
-    // Sicherer als endgÃƒÂ¼ltiges LÃƒÂ¶schen: deaktivieren, damit alte Tageserfassungen nachvollziehbar bleiben.
+    // Sicherer als endgÃ¼ltiges LÃ¶schen: deaktivieren, damit alte Tageserfassungen nachvollziehbar bleiben.
     employees[idx] = { ...employees[idx], active: false, updatedAt: new Date().toISOString() };
     await writeEmployees(employees);
     res.json({ ok: true, employee: employees[idx] });
@@ -4961,7 +4961,7 @@ app.put("/admin/api/job/:jobId/day/:day/regie", async (req, res) => {
       version: "3.2.0",
       jobId,
       day,
-      status: ["Entwurf", "GeprÃƒÂ¼ft", "Freigegeben", "Abgerechnet"].includes(body.status) ? body.status : "Entwurf",
+      status: ["Entwurf", "GeprÃ¼ft", "Freigegeben", "Abgerechnet"].includes(body.status) ? body.status : "Entwurf",
       employees: Array.isArray(body.employees) ? body.employees.map(cleanEmployee).filter(e => e.name) : [],
       customerText: String(body.customerText || "").trim().slice(0, 12000),
       internalNote: String(body.internalNote || "").trim().slice(0, 12000),
@@ -4979,7 +4979,7 @@ app.put("/admin/api/job/:jobId/day/:day/regie", async (req, res) => {
     await appendJobHistory(jobId, {
       type: "day_report_saved",
       title: "Tagesrapport gespeichert",
-      detail: `${day} Ã‚Â· ${regie.employees.length} Mitarbeiter Ã‚Â· ${totalHours.toFixed(2)} Std.`,
+      detail: `${day} Â· ${regie.employees.length} Mitarbeiter Â· ${totalHours.toFixed(2)} Std.`,
       source: "admin",
       data: { day, employeeCount: regie.employees.length, totalHours }
     });
@@ -5015,7 +5015,7 @@ customerNotifications = require("./customer-activity-notifications").createActiv
     if(event.audience==="office"){
       const owners=(await readEmployees()).filter(row=>/^alexander krista$/i.test(String(row.name||"").trim())&&row.active!==false),owner=owners.length===1?owners[0]:null;
       const phone=CHEF_PHONE||owner?.phone||"",email=owner?.email||"";
-      if(!phone&&!email)throw new Error("Chef-Kontakt fÃ¼r Alex fehlt.");
+      if(!phone&&!email)throw new Error("Chef-Kontakt für Alex fehlt.");
       return [{name:"Alexander Krista",phone,email}];
     }
     const meta=await readJobMeta(jobId),portal=sanitizeCustomerPortal(meta.customerPortal);
@@ -5024,14 +5024,14 @@ customerNotifications = require("./customer-activity-notifications").createActiv
     let selected=[];
     if(portal.selectedRecipientIds?.length){
       selected=portal.selectedRecipientIds.map(id=>portal.recipients.find(row=>row.id===id));
-      if(selected.some(row=>!row))throw new Error("Ein ausgewÃ¤hlter Kundenkontakt fehlt. Bitte EmpfÃ¤nger im Kundenportal prÃ¼fen.");
+      if(selected.some(row=>!row))throw new Error("Ein ausgewählter Kundenkontakt fehlt. Bitte Empfänger im Kundenportal prüfen.");
     }else{
       const defaults=require("./customer-portal").customerContactDefaults(meta);
       selected=[{name:portal.customerName||defaults.customerName,email:portal.customerEmail||defaults.customerEmail,phone:portal.customerPhone||defaults.customerPhone}];
     }
     const targets=[];
     for(const recipient of selected){
-      if(!recipient.email&&!recipient.phone)throw new Error("Beim ausgewÃ¤hlten Kundenkontakt fehlen E-Mail und Telefon.");
+      if(!recipient.email&&!recipient.phone)throw new Error("Beim ausgewählten Kundenkontakt fehlen E-Mail und Telefon.");
       const invitation=await customerAccess.createInvitation(jobId,{recipientId:recipient.id||"",pointId:event.pointId||""});
       targets.push({name:recipient.name,email:recipient.email,phone:recipient.phone,portalUrl:invitation.portalUrl});
     }
@@ -5055,20 +5055,20 @@ customerAccess = registerCustomerAccess(app, {
   sendPortalInvitation: async ({jobId,portalUrl,recipient}) => {
     const name=String(recipient?.name||"").trim(),phone=String(recipient?.phone||"").trim(),email=String(recipient?.email||"").trim();
     const greeting=name?`Guten Tag ${name},`:`Guten Tag,`,loginName=name||"Ihr Nachname bzw. Firmenname";
-    const message=`${greeting}\n\nIhre persÃ¶nliche Projektakte bei Farben Krista ist fÃ¼r Sie eingerichtet.\n\nProjektakte:\n${portalUrl}\n\nAnmeldung\nBenutzername: ${loginName}\nStartpasswort: ${jobId}\n\nBeim ersten Einstieg werden Sie gebeten, ein eigenes Passwort festzulegen. In Ihrer Projektakte finden Sie die fÃ¼r Sie freigegebenen Dokumente, Fotos, Regieberichte, Materialien und weitere Informationen zu Ihrem Projekt.\n\nFreundliche GrÃ¼ÃŸe\nFarben Krista`,channels=[],errors=[];
+    const message=`${greeting}\n\nIhre persönliche Projektakte bei Farben Krista ist für Sie eingerichtet.\n\nProjektakte:\n${portalUrl}\n\nAnmeldung\nBenutzername: ${loginName}\nStartpasswort: ${jobId}\n\nBeim ersten Einstieg werden Sie gebeten, ein eigenes Passwort festzulegen. In Ihrer Projektakte finden Sie die für Sie freigegebenen Dokumente, Fotos, Regieberichte, Materialien und weitere Informationen zu Ihrem Projekt.\n\nFreundliche Grüße\nFarben Krista`,channels=[],errors=[];
     if(phone)try{await sendWhatsAppKristineReply({to:phone,reply:message});channels.push("WhatsApp")}catch(error){errors.push(`WhatsApp: ${String(error?.message||error)}`)}
-    if(!channels.length&&email){const info=await sendMailWithLink({to:email,subject:`Ihre Projektakte #${jobId} Â· Farben Krista`,text:message});if(info)channels.push("E-Mail");else errors.push("E-Mail konnte nicht versendet werden.")}
-    return {sent:channels.length>0,channels,error:errors.join(" Â· ")||(!phone&&!email?"Beim EmpfÃ¤nger fehlt WhatsApp/Telefon und E-Mail.":"")};
+    if(!channels.length&&email){const info=await sendMailWithLink({to:email,subject:`Ihre Projektakte #${jobId} · Farben Krista`,text:message});if(info)channels.push("E-Mail");else errors.push("E-Mail konnte nicht versendet werden.")}
+    return {sent:channels.length>0,channels,error:errors.join(" · ")||(!phone&&!email?"Beim Empfänger fehlt WhatsApp/Telefon und E-Mail.":"")};
   },
   sendCustomerPointNotice:async({jobId,pointId,title,reason,notificationKey})=>customerNotifications.publish(jobId,{
     key:notificationKey,audience:"customer",module:"projectPoints",pointId,
-    title:reason==="confirmation"?"Bitte Erledigung bestÃ¤tigen":"Neuigkeit in Ihrer Projektakte",
-    text:reason==="confirmation"?`Der Punkt â€ž${title}â€œ wurde als erledigt gemeldet. Bitte bestÃ¤tigen Sie in Ihrer Projektakte, ob alles passt.`:`Zum Punkt â€ž${title}â€œ gibt es einen neuen Stand in Ihrer Projektakte.`,
+    title:reason==="confirmation"?"Bitte Erledigung bestätigen":"Neuigkeit in Ihrer Projektakte",
+    text:reason==="confirmation"?`Der Punkt „${title}“ wurde als erledigt gemeldet. Bitte bestätigen Sie in Ihrer Projektakte, ob alles passt.`:`Zum Punkt „${title}“ gibt es einen neuen Stand in Ihrer Projektakte.`,
   }),
   onCustomerPointReopened: async ({title,comment,task}) => {
     const employees=await readEmployees(),employee=employees.find(row=>String(row.id)===String(task?.assigneeId||"")),phone=employee?.phone;
     if(!phone||/^alexander krista$/i.test(String(employee.name||""))||normalizeWhatsAppRecipient(phone)===normalizeWhatsAppRecipient(CHEF_PHONE))return;
-    await sendWhatsAppKristineReply({to:phone,reply:`â— Kunde hat den Punkt wieder geÃ¶ffnet\n\n*${title}*\n${comment}`,buttons:[{id:`task_call:${task.id}`,title:"Anrufen"},{id:`task_done:${task.id}`,title:"Erledigt"}]});
+    await sendWhatsAppKristineReply({to:phone,reply:`❗ Kunde hat den Punkt wieder geöffnet\n\n*${title}*\n${comment}`,buttons:[{id:`task_call:${task.id}`,title:"Anrufen"},{id:`task_done:${task.id}`,title:"Erledigt"}]});
   },
 });
 registerCustomerPortal(app, {
@@ -5082,7 +5082,7 @@ registerCustomerPortal(app, {
   revokeAccess: jobId => customerAccess.revoke(jobId),
   listInvitations: jobId => customerAccess.listInvitations(jobId),
 });
-console.log("Ã¢Å“â€¦ KRISTINE Materialsystem registriert");
+console.log("âœ… KRISTINE Materialsystem registriert");
 
 
 // ===================== KRISTINE GO Tagesabschluss =====================
@@ -5096,7 +5096,7 @@ registerDayClose(app, {
   logger: console,
 });
 
-console.log("Ã¢Å“â€¦ KRISTINE Tagesabschluss registriert");
+console.log("âœ… KRISTINE Tagesabschluss registriert");
 require("./company-documents").registerCompanyDocuments(app, {
  dataDir: DATA_DIR, requireAdmin,
  sendMail: async ({to,subject,text,attachments}) => {
@@ -5123,7 +5123,7 @@ require('./photo-inbox').registerPhotoInbox(app,{dataDir:DATA_DIR,requireAdmin,r
 require('./project-color-concept').registerProjectColorConcept(app,{dataDir:DATA_DIR,requireAdmin,appendHistory:appendJobHistory});
 // ==================== KRISTINE Brain-Stundenquelle ====================
 // Liefert dem Gehirn die produktiven KRISTINE-Rohdaten direkt aus Render /var/data.
-// GeschÃ¼tzt mit demselben ADMIN_TOKEN wie die Ã¼brigen Admin-APIs.
+// Geschützt mit demselben ADMIN_TOKEN wie die übrigen Admin-APIs.
 app.get("/kristine/api/brain-hours-source", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   try {
@@ -5179,7 +5179,7 @@ const dailyReport = registerDailyReport(app, {
   mailTo: MAIL_TO_DEFAULT,
   logger: console,
 });
-console.log("âœ… KRISTA Tagesreport + Tageszusammenfassung aktiv");
+console.log("✅ KRISTA Tagesreport + Tageszusammenfassung aktiv");
 
 // ===================== Morgenstatus 07:00 / 08:00 =====================
 let morningStatus = null;
@@ -5194,11 +5194,11 @@ registerMorningStatus({
 adminToken: ADMIN_TOKEN,
 }).then((service) => {
   morningStatus = service;
-  console.log("Ã¢Å“â€¦ KRISTA Morgenstatus aktiv");
-}).catch((error) => console.error("Ã¢ÂÅ’ Morgenstatus konnte nicht gestartet werden:", error));
+  console.log("âœ… KRISTA Morgenstatus aktiv");
+}).catch((error) => console.error("âŒ Morgenstatus konnte nicht gestartet werden:", error));
 
-// Manueller Test fÃƒÂ¼r Admin, ohne auf 07:00/08:00 warten zu mÃƒÂ¼ssen.
-// Manueller Morgenstatus-Test â€“ sicher auf einzelnen Mitarbeiter begrenzbar
+// Manueller Test fÃ¼r Admin, ohne auf 07:00/08:00 warten zu mÃ¼ssen.
+// Manueller Morgenstatus-Test – sicher auf einzelnen Mitarbeiter begrenzbar
 app.post("/admin/api/morning-status/test", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   if (!morningStatus) {
@@ -5215,11 +5215,11 @@ app.post("/admin/api/morning-status/test", async (req, res) => {
       req.body?.employeeId || req.query.employeeId || ""
     ).trim();
 
-    // Sicherheit: 07:00-Test niemals ohne Mitarbeiter-ID ausfÃ¼hren
+    // Sicherheit: 07:00-Test niemals ohne Mitarbeiter-ID ausführen
     if (["640", "645", "7"].includes(type) && !employeeId) {
       return res.status(400).json({
         ok: false,
-        error: "FÃ¼r den 07:00-Test ist employeeId erforderlich.",
+        error: "Für den 07:00-Test ist employeeId erforderlich.",
       });
     }
 
@@ -5272,7 +5272,7 @@ app.get("/admin/api/teleport/status", async (req, res) => {
 app.use((req, res) => res.status(404).send(`Not found: ${req.method} ${req.path}`));
 
 // ===================== Start =====================
-console.log(`Starting Krista ${APP_VERSION} Build ${APP_BUILD} (${APP_STATUS})Ã¢â‚¬Â¦`);
+console.log(`Starting Krista ${APP_VERSION} Build ${APP_BUILD} (${APP_STATUS})â€¦`);
 console.log("DATA_DIR=", DATA_DIR);
 console.log("MAIL_FROM=", MAIL_FROM);
 console.log("MAIL_TO_DEFAULT=", MAIL_TO_DEFAULT);
@@ -5324,7 +5324,7 @@ async function startServer() {
     }
   }
   catch (error) { console.error("COLLECTION_SOURCE_AUDIT failed:", error.message); }
-  app.listen(PORT, () => console.log(`Ã¢Å“â€¦ Server lÃƒÂ¤uft auf Port ${PORT}`));
+  app.listen(PORT, () => console.log(`âœ… Server lÃ¤uft auf Port ${PORT}`));
 }
 startServer();
 

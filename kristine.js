@@ -268,12 +268,12 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
       staySeconds: Math.max(0, Number(row["Zeit vor Ort (in Sekunden)"] || 0) || 0),
       idleSeconds: Math.max(0, Number(row["Leerlaufzeit (in Sekunden)"] || 0) || 0),
       distanceKm: gpsNumber(row["Strecke"]),
-      odometerStart: gpsNumber(row["KilometerzÃ¤hlerstart"]),
-      odometerEnd: gpsNumber(row["KilometerzÃ¤hlerende"]),
+      odometerStart: gpsNumber(row["Kilometerzählerstart"]),
+      odometerEnd: gpsNumber(row["Kilometerzählerende"]),
       startLat: gpsNumber(row["Breitengrad am Start"]),
-      startLng: gpsNumber(row["LÃ¤ngengrad am Start"]),
+      startLng: gpsNumber(row["Längengrad am Start"]),
       stopLat: gpsNumber(row["Breitengrad am Stopp"]),
-      stopLng: gpsNumber(row["LÃ¤ngengrad am Stopp"]),
+      stopLng: gpsNumber(row["Längengrad am Stopp"]),
       fuelType: String(row["Kraftstoffart"] || ""),
       isPrivate: false,
       privateMarkedAt: null,
@@ -436,7 +436,7 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
       normalizedEvent.upCode = up.upCode;
     }
     rows.push(normalizedEvent);
-    // Genug Historie fÃ¼r BÃ¼roprÃ¼fung behalten, Datei aber begrenzen.
+    // Genug Historie für Büroprüfung behalten, Datei aber begrenzen.
     await writeJson(TIME_EVENTS, rows.slice(-20000));
   }
 
@@ -455,8 +455,8 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
     if (/^(mittag|essen|mittagspause|mahlzeit)$/.test(t)) return "lunch";
     if (/^(weiter|wieder da|geht weiter|pause fertig|los gehts)$/.test(t)) return "resume";
     if (/^(fertig|ende|stopp|stop|feierabend|schluss|wir sind fertig|bin fertig)$/.test(t)) return "finish";
-    if (/^(ja|jup|passt|ok|okay|genau|ðŸ‘)$/.test(t)) return "yes";
-    if (/^(nein|passt nicht|falsch|ðŸ‘Ž)$/.test(t)) return "no";
+    if (/^(ja|jup|passt|ok|okay|genau|👍)$/.test(t)) return "yes";
+    if (/^(nein|passt nicht|falsch|👎)$/.test(t)) return "no";
     if (/^(status|wo bin ich|was steht an|heute)$/.test(t)) return "status";
     if (/^(andere baustelle|baustelle wechseln|wechseln)$/.test(t)) return "switch_site";
     if (/^(erledigt|aufgabe erledigt)$/.test(t)) return "task_done";
@@ -538,7 +538,7 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
     if (!segments.length) return "Keine Zeitabschnitte vorhanden.";
     return segments.map((segment) => {
       const label = segment.type === "lunch" ? "Mittag" : segment.type === "pause" ? "Pause" : (segment.jobName || segment.jobId || "Arbeit");
-      return `${segment.from}â€“${segment.to || "offen"} ${label}`;
+      return `${segment.from}–${segment.to || "offen"} ${label}`;
     }).join("\n");
   }
 
@@ -564,9 +564,9 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
       typeof readEmployees === "function" ? readEmployees() : [],
       readGpsImport("latest"),
     ]);
-    // Status fÃ¼r die OberflÃ¤che immer aus den HEUTIGEN Zeitereignissen ableiten.
+    // Status für die Oberfläche immer aus den HEUTIGEN Zeitereignissen ableiten.
     // states.json ist mitarbeiterbezogen und kann noch den Status vom Vortag enthalten.
-    // Ein nachgeholter Tagesabschluss darf deshalb niemals "Feierabend" fÃ¼r heute vortÃ¤uschen.
+    // Ein nachgeholter Tagesabschluss darf deshalb niemals "Feierabend" für heute vortäuschen.
     const today = localDateISO();
     const visibleStates = { ...states };
     const byEmployee = new Map();
@@ -599,9 +599,9 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
       const base = visibleStates[id] || { employeeId:id, employeeName:employee?.nickname || employee?.name || id, timeline:[] };
       visibleStates[id] = { ...base, mode: rows.length ? modeForType(rows[rows.length-1].type) : "idle" };
     }
-    // KRISTOOL braucht fÃ¼r DiÃ¤ten/Entsendung die echte Baustellenadresse.
-    // Die Planung enthÃ¤lt sie nicht immer. Deshalb nur fÃ¼r die Ausgabe des Bootstrap
-    // mit dem Baustellenstamm anreichern â€“ assignments.json selbst bleibt unverÃ¤ndert.
+    // KRISTOOL braucht für Diäten/Entsendung die echte Baustellenadresse.
+    // Die Planung enthält sie nicht immer. Deshalb nur für die Ausgabe des Bootstrap
+    // mit dem Baustellenstamm anreichern – assignments.json selbst bleibt unverändert.
     // Resolve each job once per bootstrap, with bounded parallel reads.
     const enrichedAssignments = await require("./assignment-addresses")
       .enrichAssignmentAddresses(assignments, readJobMeta);
@@ -630,8 +630,8 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
     };
     const state = { ...previous, employeeName: employeeName || previous.employeeName || employeeId };
     // Der gespeicherte Dialogstatus kann vom Vortag stammen, wenn nicht alle
-    // Kontrollfragen beantwortet wurden. FÃ¼r "lÃ¤uft / lÃ¤uft nicht" zÃ¤hlen
-    // ausschlieÃŸlich die tatsÃ¤chlichen Zeitbuchungen des angefragten Tages.
+    // Kontrollfragen beantwortet wurden. Für "läuft / läuft nicht" zählen
+    // ausschließlich die tatsächlichen Zeitbuchungen des angefragten Tages.
     const todaysTimeEvents = timeEvents
       .filter(row => String(row?.employeeId || "") === String(employeeId) && String(row?.date || "") === String(today))
       .sort((a,b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || String(a.at || "").localeCompare(String(b.at || "")));
@@ -658,7 +658,7 @@ function registerKristine(app, { dataDir, requireAdmin, publicDir, markJobRunnin
 } else if (state.activeJobOverride) {
   delete state.activeJobOverride;
 }
-    // Ein bereits gebuchter Arbeitsbeginn ist stÃ¤rker als die Planung. Besonders
+    // Ein bereits gebuchter Arbeitsbeginn ist stärker als die Planung. Besonders
     // bei einem Start vor 07:00 darf der auf 07:00 gerundete Zeitstempel niemals
     // wieder die Planbaustelle aktivieren oder einen zweiten Startblock erzeugen.
     const bookedSiteEvent=[...timeEvents].reverse().find(row=>
@@ -744,7 +744,7 @@ const intent = rawText.startsWith("task_call:")
       if (!automaticStillActive) {
         await saveState();
         return {
-          reply: "Die automatische Buchung wurde bereits geÃ¤ndert. Bitte die nÃ¤chste Zeitaktion selbst stempeln.",
+          reply: "Die automatische Buchung wurde bereits geändert. Bitte die nächste Zeitaktion selbst stempeln.",
           buttons: [],
           state,
         };
@@ -772,8 +772,8 @@ const intent = rawText.startsWith("task_call:")
       await saveState();
       return {
         reply: automaticPrompt.phase === "lunch"
-          ? "Okay, Mittag um 12:00 wurde aufgehoben. Bitte nicht vergessen, deine Mittagspause spÃ¤ter selbst zu stempeln."
-          : "Okay, Feierabend um 17:00 wurde aufgehoben. Bitte spÃ¤ter selbst â€žEndeâ€œ stempeln.",
+          ? "Okay, Mittag um 12:00 wurde aufgehoben. Bitte nicht vergessen, deine Mittagspause später selbst zu stempeln."
+          : "Okay, Feierabend um 17:00 wurde aufgehoben. Bitte später selbst „Ende“ stempeln.",
         buttons: [],
         state,
       };
@@ -785,7 +785,7 @@ const intent = rawText.startsWith("task_call:")
         state.pending = null;
         await saveState();
         return {
-          reply: `Perfekt. Sag einfach â€žStartâ€œ, wenn ihr bei ${assignmentLabel(current)} beginnt.`,
+          reply: `Perfekt. Sag einfach „Start“, wenn ihr bei ${assignmentLabel(current)} beginnt.`,
           buttons: ["Start", "Navigation"],
           state,
         };
@@ -806,7 +806,7 @@ const intent = rawText.startsWith("task_call:")
       const candidates = findSiteCandidates(assignments, query, dayAssignments);
       if (!candidates.length) {
         return {
-          reply: `Ich finde keine Baustelle zu â€ž${query}â€œ. Bitte Name oder Nummer anders schreiben.`,
+          reply: `Ich finde keine Baustelle zu „${query}“. Bitte Name oder Nummer anders schreiben.`,
           buttons: [],
           state,
         };
@@ -828,9 +828,9 @@ const intent = rawText.startsWith("task_call:")
         if (wasWorking) {
           await appendTimeEvent({ employeeId, employeeName: state.employeeName, date: today, type: "weiter", at: actualTime, jobId: selected.jobId, jobName: selected.jobName || "", createdAt: now });
           await appendEvent({ type: "site_switch", employeeId, employeeName: state.employeeName, date: today, jobId: selected.jobId, detail: assignmentLabel(selected), time: actualTime });
-          return { reply: `âœ… Baustelle gewechselt.\nArbeitszeit lÃ¤uft weiter auf ${assignmentLabel(selected)}.`, buttons: [], state };
+          return { reply: `✅ Baustelle gewechselt.\nArbeitszeit läuft weiter auf ${assignmentLabel(selected)}.`, buttons: [], state };
         }
-        return { reply: `âœ… Baustelle ausgewÃ¤hlt: ${assignmentLabel(selected)}.\nSag â€žStartâ€œ, wenn die Arbeit beginnt.`, buttons: ["Start"], state };
+        return { reply: `✅ Baustelle ausgewählt: ${assignmentLabel(selected)}.\nSag „Start“, wenn die Arbeit beginnt.`, buttons: ["Start"], state };
       }
       state.pending = { type: "choose_site_search", choices: candidates.slice(0, 6), forSwitch: Boolean(state.pending?.forSwitch), createdAt: now };
       await saveState();
@@ -845,7 +845,7 @@ const intent = rawText.startsWith("task_call:")
       const number = Number(normalizeText(text));
       const choices = Array.isArray(state.pending.choices) ? state.pending.choices : [];
       const selected = Number.isInteger(number) && number > 0 ? choices[number - 1] : choices.find((site) => normalizeText(site.jobName).includes(normalizeText(text)) || normalizeText(site.jobId) === normalizeText(text));
-      if (!selected) return { reply: "Bitte Nummer oder Baustellenname auswÃ¤hlen.", buttons: choices.slice(0, 3).map((_, index) => String(index + 1)), state };
+      if (!selected) return { reply: "Bitte Nummer oder Baustellenname auswählen.", buttons: choices.slice(0, 3).map((_, index) => String(index + 1)), state };
       const wasWorking = Boolean(state.pending.forSwitch) || ["working", "pause", "lunch"].includes(state.mode);
       state.activeAssignmentKey = null;
       state.activeJobOverride = {
@@ -860,9 +860,9 @@ const intent = rawText.startsWith("task_call:")
       await saveState();
       if (wasWorking) {
         await appendTimeEvent({ employeeId, employeeName: state.employeeName, date: today, type: "weiter", at: actualTime, jobId: selected.jobId, jobName: selected.jobName || "", createdAt: now });
-        return { reply: `âœ… Baustelle gewechselt.\nArbeitszeit lÃ¤uft weiter auf ${assignmentLabel(selected)}.`, buttons: [], state };
+        return { reply: `✅ Baustelle gewechselt.\nArbeitszeit läuft weiter auf ${assignmentLabel(selected)}.`, buttons: [], state };
       }
-      return { reply: `âœ… Baustelle ausgewÃ¤hlt: ${assignmentLabel(selected)}.`, buttons: ["Start"], state };
+      return { reply: `✅ Baustelle ausgewählt: ${assignmentLabel(selected)}.`, buttons: ["Start"], state };
     }
 
     if (state.pending?.type === "finish_choice") {
@@ -883,7 +883,7 @@ const intent = rawText.startsWith("task_call:")
             detail: assignmentLabel(next),
           });
           return {
-            reply: `Passt. NÃ¤chste Baustelle: ${assignmentLabel(next)}${next.from ? ` ab ${next.from}` : ""}. Sag â€žStartâ€œ, wenn du dort beginnst.`,
+            reply: `Passt. Nächste Baustelle: ${assignmentLabel(next)}${next.from ? ` ab ${next.from}` : ""}. Sag „Start“, wenn du dort beginnst.`,
             buttons: ["Navigation", "Start"],
             state,
           };
@@ -913,7 +913,7 @@ const intent = rawText.startsWith("task_call:")
           time: actualTime,
         });
         return {
-          reply: "Feierabend ist gespeichert. Danke und schÃ¶nen Abend! ðŸ‘‹",
+          reply: "Feierabend ist gespeichert. Danke und schönen Abend! 👋",
           buttons: [],
           state,
         };
@@ -975,7 +975,7 @@ const intent = rawText.startsWith("task_call:")
         addTimeline("site_switch", `Baustellenwechsel zu ${assignmentLabel(selected)}`, selected);
         await saveState();
         await appendTimeEvent({ employeeId, employeeName: state.employeeName, date: today, type: "weiter", at: actualTime, jobId: selected.jobId, jobName: selected.jobName || "", createdAt: now });
-        return { reply: `âœ… Baustelle gewechselt.\nArbeitszeit lÃ¤uft weiter auf ${assignmentLabel(selected)}.`, buttons: [], state };
+        return { reply: `✅ Baustelle gewechselt.\nArbeitszeit läuft weiter auf ${assignmentLabel(selected)}.`, buttons: [], state };
       }
       state.pending = { type: "ask_actual_assignment", forSwitch: true, createdAt: now };
       await saveState();
@@ -987,13 +987,13 @@ const intent = rawText.startsWith("task_call:")
         state.pending = { type: "ask_actual_assignment", createdAt: now };
         await saveState();
         return {
-          reply: "FÃ¼r heute finde ich noch keine Einteilung. Wo wurdest du eingeteilt?",
+          reply: "Für heute finde ich noch keine Einteilung. Wo wurdest du eingeteilt?",
           buttons: [],
           state,
         };
       }
       return {
-        reply: `Heute: ${dayAssignments.map(a => `${a.from || "ganztÃ¤gig"}${a.to ? "â€“" + a.to : ""} ${assignmentLabel(a)}`).join(" Â· ")}. Aktueller Status: ${stateLabel(state)}.`,
+        reply: `Heute: ${dayAssignments.map(a => `${a.from || "ganztägig"}${a.to ? "–" + a.to : ""} ${assignmentLabel(a)}`).join(" · ")}. Aktueller Status: ${stateLabel(state)}.`,
         buttons: state.mode === "working" ? ["Andere Baustelle"] : ["Start"],
         state,
       };
@@ -1004,7 +1004,7 @@ const intent = rawText.startsWith("task_call:")
         state.pending = null;
         await saveState();
         return {
-          reply:`Deine Arbeitszeit lÃ¤uft bereits auf ${assignmentLabel(current)}. Es wurde kein zweiter Start und kein Baustellenwechsel gespeichert.`,
+          reply:`Deine Arbeitszeit läuft bereits auf ${assignmentLabel(current)}. Es wurde kein zweiter Start und kein Baustellenwechsel gespeichert.`,
           buttons:["Andere Baustelle"],
           state,
         };
@@ -1013,7 +1013,7 @@ const intent = rawText.startsWith("task_call:")
         state.pending = { type: "ask_actual_assignment", createdAt: now };
         await saveState();
         return {
-          reply: "Ich finde fÃ¼r heute noch keine Baustelle. Wo wurdest du eingeteilt?",
+          reply: "Ich finde für heute noch keine Baustelle. Wo wurdest du eingeteilt?",
           buttons: [],
           state,
         };
@@ -1051,7 +1051,7 @@ const intent = rawText.startsWith("task_call:")
       });
       return {
         reply: bookedTime !== actualTime
-          ? `Arbeitsbeginn bei ${assignmentLabel(current)} ist gespeichert. GemÃ¤ÃŸ Betriebsregel wurde ${actualTime} auf 07:00 Uhr gesetzt. Gute Arbeit!`
+          ? `Arbeitsbeginn bei ${assignmentLabel(current)} ist gespeichert. Gemäß Betriebsregel wurde ${actualTime} auf 07:00 Uhr gesetzt. Gute Arbeit!`
           : `Arbeitsbeginn bei ${assignmentLabel(current)} ist um ${bookedTime} gespeichert. Gute Arbeit!`,
         buttons: ["Andere Baustelle"],
         state,
@@ -1061,7 +1061,7 @@ const intent = rawText.startsWith("task_call:")
     if (intent === "pause" || intent === "lunch") {
       if (state.mode !== "working") {
         return {
-          reply: "Deine Arbeitszeit lÃ¤uft gerade nicht. Soll ich zuerst den Arbeitsbeginn speichern?",
+          reply: "Deine Arbeitszeit läuft gerade nicht. Soll ich zuerst den Arbeitsbeginn speichern?",
           buttons: ["Start"],
           state,
         };
@@ -1080,7 +1080,7 @@ const intent = rawText.startsWith("task_call:")
         createdAt: now,
       });
       return {
-        reply: intent === "lunch" ? "Mittagspause begonnen. Mahlzeit! ðŸ½ï¸" : "Pause begonnen. â˜•",
+        reply: intent === "lunch" ? "Mittagspause begonnen. Mahlzeit! 🍽️" : "Pause begonnen. ☕",
         buttons: ["Weiter"],
         state,
       };
@@ -1089,7 +1089,7 @@ const intent = rawText.startsWith("task_call:")
     if (intent === "resume") {
       if (!["pause", "lunch"].includes(state.mode)) {
         return {
-          reply: "Bei mir ist gerade keine Pause offen. Deine Arbeitszeit lÃ¤uft weiter.",
+          reply: "Bei mir ist gerade keine Pause offen. Deine Arbeitszeit läuft weiter.",
           buttons: ["Andere Baustelle"],
           state,
         };
@@ -1108,7 +1108,7 @@ const intent = rawText.startsWith("task_call:")
         createdAt: now,
       });
       return {
-        reply: "Weiter gehtâ€™s. Arbeitszeit lÃ¤uft wieder.",
+        reply: "Weiter geht’s. Arbeitszeit läuft wieder.",
         buttons: ["Andere Baustelle"],
         state,
       };
@@ -1118,13 +1118,13 @@ const intent = rawText.startsWith("task_call:")
       if (intent === "no") {
         state.pending = null;
         await saveState();
-        return { reply: "Bitte die Zeiten im Leitstand korrigieren und danach nochmals â€žFertigâ€œ schreiben.", buttons: [], state };
+        return { reply: "Bitte die Zeiten im Leitstand korrigieren und danach nochmals „Fertig“ schreiben.", buttons: [], state };
       }
       if (intent === "yes") {
         state.dayReview = { ...(state.dayReview || {}), summaryConfirmed: true };
         state.pending = { type: "day_review_photo", createdAt: now };
         await saveState();
-        return { reply: "Sind alle Fotos fÃ¼r heute erfasst?", buttons: ["Ja", "Nein"], state };
+        return { reply: "Sind alle Fotos für heute erfasst?", buttons: ["Ja", "Nein"], state };
       }
       return { reply: "Passt die Zusammenfassung?", buttons: ["Ja", "Nein"], state };
     }
@@ -1142,11 +1142,11 @@ const intent = rawText.startsWith("task_call:")
       state.dayReview = { ...(state.dayReview || {}), materialComplete: intent === "yes" };
       state.pending = { type: "day_review_regie", createdAt: now };
       await saveState();
-      return { reply: "Ist noch ein Regiebericht nÃ¶tig?", buttons: ["Ja", "Nein"], state };
+      return { reply: "Ist noch ein Regiebericht nötig?", buttons: ["Ja", "Nein"], state };
     }
 
     if (state.pending?.type === "day_review_regie") {
-      if (!["yes", "no"].includes(intent)) return { reply: "Ist ein Regiebericht nÃ¶tig?", buttons: ["Ja", "Nein"], state };
+      if (!["yes", "no"].includes(intent)) return { reply: "Ist ein Regiebericht nötig?", buttons: ["Ja", "Nein"], state };
       state.dayReview = { ...(state.dayReview || {}), regieNeeded: intent === "yes" };
       state.pending = { type: "day_review_task", createdAt: now };
       await saveState();
@@ -1162,11 +1162,11 @@ const intent = rawText.startsWith("task_call:")
       if (intent !== "no") return { reply: "Soll ich noch eine Aufgabe speichern?", buttons: ["Ja", "Nein"], state };
       state.pending = null;
       state.mode = "finished_day";
-      addTimeline("day_finished", "Tagesabschluss bestÃ¤tigt", current);
+      addTimeline("day_finished", "Tagesabschluss bestätigt", current);
       await ensureDayEnd(state.dayReview?.finishedAt || actualTime);
       await appendEvent({ type: "day_finished", employeeId, employeeName: state.employeeName, date: today, jobId: current?.jobId || state.activeJobOverride?.jobId || null, time: actualTime, review: state.dayReview || {} });
       await saveState();
-      return { reply: "âœ… Tagesabschluss gespeichert. Danke und schÃ¶nen Feierabend! ðŸ‘‹", buttons: [], state };
+      return { reply: "✅ Tagesabschluss gespeichert. Danke und schönen Feierabend! 👋", buttons: [], state };
     }
 
     if (state.pending?.type === "day_review_task_text" && intent === "message") {
@@ -1180,11 +1180,11 @@ const intent = rawText.startsWith("task_call:")
       state.dayReview = { ...(state.dayReview || {}), taskCreated: title };
       state.pending = null;
       state.mode = "finished_day";
-      addTimeline("day_finished", "Tagesabschluss bestÃ¤tigt", current);
+      addTimeline("day_finished", "Tagesabschluss bestätigt", current);
       await ensureDayEnd(state.dayReview?.finishedAt || actualTime);
       await appendEvent({ type: "day_finished", employeeId, employeeName: state.employeeName, date: today, jobId: current?.jobId || state.activeJobOverride?.jobId || null, time: actualTime, review: state.dayReview || {} });
       await saveState();
-      return { reply: `âœ… Aufgabe â€ž${title}â€œ gespeichert. Tagesabschluss erledigt. SchÃ¶nen Feierabend! ðŸ‘‹`, buttons: [], state };
+      return { reply: `✅ Aufgabe „${title}“ gespeichert. Tagesabschluss erledigt. Schönen Feierabend! 👋`, buttons: [], state };
     }
 
     if (intent === "finish") {
@@ -1194,7 +1194,7 @@ const intent = rawText.startsWith("task_call:")
       state.dayReview = { startedAt: now, finishedAt: actualTime, summary };
       await saveState();
       return {
-        reply: `âœ… Ende ${actualTime} ist gespeichert.\n\nðŸ“‹ Tageszusammenfassung\n${summary}\n\nPasst das so?`,
+        reply: `✅ Ende ${actualTime} ist gespeichert.\n\n📋 Tageszusammenfassung\n${summary}\n\nPasst das so?`,
         buttons: ["Ja", "Nein"],
         state,
       };
@@ -1226,7 +1226,7 @@ const intent = rawText.startsWith("task_call:")
 
   if (!phone) {
     return {
-      reply: `Bei â€ž${open.title}â€œ ist keine RÃ¼ckrufnummer hinterlegt.`,
+      reply: `Bei „${open.title}“ ist keine Rückrufnummer hinterlegt.`,
       buttons: [
   { id: `task_done:${open.id}`, title: "Erledigt" }
 ],
@@ -1235,7 +1235,7 @@ const intent = rawText.startsWith("task_call:")
   }
 
   return {
-    reply: `ðŸ“ž ${open.contactName ? open.contactName + ": " : ""}${phone}`,
+    reply: `📞 ${open.contactName ? open.contactName + ": " : ""}${phone}`,
     buttons: [
   { id: `task_done:${open.id}`, title: "Erledigt" }
 ],
@@ -1257,9 +1257,9 @@ const open = taskId
       t.status !== "done"
     );
       if (!open) {
-        return { reply: "Ich finde gerade keine offene Aufgabe fÃ¼r dich.", buttons: [], state };
+        return { reply: "Ich finde gerade keine offene Aufgabe für dich.", buttons: [], state };
       }
-      if (String(open.id).startsWith("krisdrive-day-")) return { reply: "Bitte die Fahrten in KRISDRIVE prÃ¼fen und den Tag dort freigeben: https://protokoll.krista.at/public/krisdrive.html?reviewDay=" + String(open.id).slice("krisdrive-day-".length), buttons: [], state };
+      if (String(open.id).startsWith("krisdrive-day-")) return { reply: "Bitte die Fahrten in KRISDRIVE prüfen und den Tag dort freigeben: https://protokoll.krista.at/public/krisdrive.html?reviewDay=" + String(open.id).slice("krisdrive-day-".length), buttons: [], state };
       open.status = "done";
       open.completedAt = now;
       await writeJson(TASKS, tasks);
@@ -1271,7 +1271,7 @@ const open = taskId
         detail: open.title,
       });
       return {
-        reply: `Danke. â€ž${open.title}â€œ ist als erledigt markiert.`,
+        reply: `Danke. „${open.title}“ ist als erledigt markiert.`,
         buttons: [],
         state,
       };
@@ -1328,7 +1328,7 @@ const open = taskId
     res.sendFile(path.join(publicDir, "kristine.html"));
   });
 
-  // Dieselbe Baustellen-OberflÃ¤che und Datenlogik, jetzt unter KRISTINE.
+  // Dieselbe Baustellen-Oberfläche und Datenlogik, jetzt unter KRISTINE.
   app.get(["/kristine/baustellen", "/kristine/baustellen/"], (req, res) => {
     if (!requireAdmin(req, res)) return;
     res.sendFile(path.join(publicDir, "baustellen.html"), { headers: { "Cache-Control": "no-store" } });
@@ -1353,7 +1353,7 @@ const open = taskId
   }
 
   function materialNeedLabel(value) {
-    return value === "urgent_today" ? "Heute dringend" : value === "tomorrow" ? "FÃ¼r morgen" : "Nur dokumentieren";
+    return value === "urgent_today" ? "Heute dringend" : value === "tomorrow" ? "Für morgen" : "Nur dokumentieren";
   }
 
   async function materialEmployeePhone(employeeId) {
@@ -1376,17 +1376,17 @@ const open = taskId
     const phone = await materialEmployeePhone(request.employeeId);
     if (!phone) return { sent: false, reason: "employee_phone_missing" };
 
-    const statusLabel = request.status === "stocked" ? "ðŸ“¦ Lagernd" : "âœ… Bestellt";
+    const statusLabel = request.status === "stocked" ? "📦 Lagernd" : "✅ Bestellt";
     const lines = [
-      "ðŸ“¦ Materialmeldung beantwortet",
+      "📦 Materialmeldung beantwortet",
       "",
       statusLabel,
       request.materialText ? `Material: ${request.materialText}` : "",
       request.jobName ? `Baustelle: ${request.jobName}${request.jobId ? ` (#${request.jobId})` : ""}` : "",
-      request.availableAt ? `VerfÃ¼gbar: ${request.availableAt}` : "",
+      request.availableAt ? `Verfügbar: ${request.availableAt}` : "",
       request.responseNote ? `Info: ${request.responseNote}` : "",
       "",
-      "KRISTINE kÃ¼mmert sich."
+      "KRISTINE kümmert sich."
     ].filter(Boolean);
 
     try {
@@ -1403,14 +1403,14 @@ const open = taskId
       return { sent: false, reason: !phones.length ? "material_alert_phone_missing" : "whatsapp_not_configured" };
     }
     const headline = mode === "late"
-      ? "âš ï¸ Material-Nachmeldung nach 15 Uhr"
-      : "ðŸš¨ Material heute dringend";
+      ? "⚠️ Material-Nachmeldung nach 15 Uhr"
+      : "🚨 Material heute dringend";
     const lines = [
       headline,
-      request.jobName ? `ðŸ—ï¸ ${request.jobName}${request.jobId ? ` (#${request.jobId})` : ""}` : "",
-      request.employeeName ? `ðŸ‘· Von: ${request.employeeName}` : "",
-      `ðŸ“¦ ${request.materialText}`,
-      request.note ? `â„¹ï¸ ${request.note}` : "",
+      request.jobName ? `🏗️ ${request.jobName}${request.jobId ? ` (#${request.jobId})` : ""}` : "",
+      request.employeeName ? `👷 Von: ${request.employeeName}` : "",
+      `📦 ${request.materialText}`,
+      request.note ? `ℹ️ ${request.note}` : "",
     ].filter(Boolean);
     const results = [];
     for (const phone of phones) {
@@ -1445,10 +1445,10 @@ const open = taskId
       if (!grouped.has(key)) grouped.set(key, { title: row.jobName || row.jobId || "Ohne Baustelle", items: [] });
       grouped.get(key).items.push(row);
     }
-    const lines = ["ðŸ“¦ Material fÃ¼r morgen"];
+    const lines = ["📦 Material für morgen"];
     for (const group of grouped.values()) {
-      lines.push("", `ðŸ—ï¸ ${group.title}`);
-      group.items.forEach(row => lines.push(`â€¢ ${row.materialText}${row.employeeName ? ` Â· ${row.employeeName}` : ""}`));
+      lines.push("", `🏗️ ${group.title}`);
+      group.items.forEach(row => lines.push(`• ${row.materialText}${row.employeeName ? ` · ${row.employeeName}` : ""}`));
     }
 
     let sent = false;
@@ -1554,7 +1554,7 @@ const open = taskId
 
       const status = String(req.body?.status || "");
       if (!["open", "stocked", "ordered", "completed"].includes(status)) {
-        return res.status(400).json({ ok: false, error: "UngÃ¼ltiger Status." });
+        return res.status(400).json({ ok: false, error: "Ungültiger Status." });
       }
 
       const previousStatus = row.status;
@@ -1579,7 +1579,7 @@ const open = taskId
         employeeId: row.employeeId,
         employeeName: row.employeeName,
         jobId: row.jobId,
-        detail: `${previousStatus || "open"} â†’ ${status}: ${row.materialText}`,
+        detail: `${previousStatus || "open"} → ${status}: ${row.materialText}`,
       });
 
       res.json({ ok: true, request: row, notification });
@@ -1655,7 +1655,7 @@ const open = taskId
         await writeJson(MATERIAL_NOTIFY_STATE, { ...state, lastSummaryDate: today, updatedAt: new Date().toISOString() });
       }
     } catch (error) {
-      console.error("Material-15-Uhr-PrÃ¼fung fehlgeschlagen:", error);
+      console.error("Material-15-Uhr-Prüfung fehlgeschlagen:", error);
     }
   }, 60 * 1000);
   materialSummaryTimer.unref?.();
@@ -1666,7 +1666,7 @@ const open = taskId
     await startupReady;
     try{
       const employeeId=String(req.params.employeeId||""),date=String(req.params.date||"");
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return res.status(400).json({ok:false,error:"Datum prÃ¼fen."});
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return res.status(400).json({ok:false,error:"Datum prüfen."});
       const [states,events,employees]=await Promise.all([readJson(STATES,{}),readJson(TIME_EVENTS,[]),typeof readEmployees==="function"?readEmployees():[]]);
       const employee=(employees||[]).find(e=>String(e.id||e.employeeId)===employeeId);
       if(!employee)return res.status(404).json({ok:false,error:"Mitarbeiter nicht gefunden."});
@@ -1748,7 +1748,7 @@ const open = taskId
 
 
 
-  // 0023.43 Â· Finkzeit-Personalnummer = fÃ¼hrende Mitarbeiter-IdentitÃ¤t.
+  // 0023.43 · Finkzeit-Personalnummer = führende Mitarbeiter-Identität.
   function finkzeitPersonnelNumber(employee) {
     return String(
       employee?.finkzeitPersonnelNumber ||
@@ -1831,7 +1831,7 @@ const open = taskId
     return segments.filter(r=>r.type!=="up" || dayControlSegmentKind(r)!=="vacation");
   }
   function vacationConflictMessage(conflict){
-    return conflict&&!conflict.decision?"Arbeit und Urlaub vorhanden: bitte Arbeit, Urlaub oder beide getrennten ZeitblÃ¶cke bestÃ¤tigen.":"";
+    return conflict&&!conflict.decision?"Arbeit und Urlaub vorhanden: bitte Arbeit, Urlaub oder beide getrennten Zeitblöcke bestätigen.":"";
   }
 
   function employeeAbsenceForDay(assignments, employee, date) {
@@ -1865,8 +1865,8 @@ const open = taskId
   }
 
 
-  // KRISTOOL Â· Mitarbeiter-Arbeitslogik.
-  // Fehlende EintrÃ¤ge sind bewusst: Produktiv + BUAK Nein.
+  // KRISTOOL · Mitarbeiter-Arbeitslogik.
+  // Fehlende Einträge sind bewusst: Produktiv + BUAK Nein.
   app.get("/kristine/api/employee-work-rules", async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const rules=await readJson(EMPLOYEE_WORK_RULES,{});
@@ -1890,7 +1890,7 @@ const open = taskId
   });
 
   // KRISTOOL Tagesarbeitsliste:
-  // 1) tatsÃ¤chliche Fahrer aus GPS
+  // 1) tatsächliche Fahrer aus GPS
   // 2) danach Teammitglieder ohne eigene Fahrt
   app.get("/kristine/api/day-queue/:date", async (req, res) => {
     if (!requireAdmin(req, res)) return;
@@ -2062,7 +2062,7 @@ const open = taskId
       const changedAt = new Date().toISOString();
       row.changeHistory = Array.isArray(row.changeHistory) ? row.changeHistory : [];
       if (typeof req.body?.isPrivate === "boolean") {
-        row.changeHistory.push({ at: changedAt, type: "private", from: !!row.isPrivate, to: req.body.isPrivate, by: "Bettina / BÃ¼ro" });
+        row.changeHistory.push({ at: changedAt, type: "private", from: !!row.isPrivate, to: req.body.isPrivate, by: "Bettina / Büro" });
         row.isPrivate = req.body.isPrivate;
         row.privateMarkedAt = changedAt;
       }
@@ -2078,7 +2078,7 @@ const open = taskId
           type: "driver_changed",
           from: { employeeId: oldDriver.employeeId, employeeName: oldDriver.employeeName },
           to: { employeeId: assignedEmployeeId, employeeName: assignedEmployeeName },
-          by: "Bettina / BÃ¼ro",
+          by: "Bettina / Büro",
         });
       }
       if (Array.isArray(req.body?.passengers)) {
@@ -2086,7 +2086,7 @@ const open = taskId
           .map(item => ({ employeeId: String(item.employeeId || ""), employeeName: String(item.employeeName || "").trim() }))
           .filter(item => item.employeeId)
           .filter((item, index, list) => list.findIndex(other => other.employeeId === item.employeeId) === index);
-        row.changeHistory.push({ at: changedAt, type: "passengers_changed", from: row.passengers || [], to: cleanPassengers, by: "Bettina / BÃ¼ro" });
+        row.changeHistory.push({ at: changedAt, type: "passengers_changed", from: row.passengers || [], to: cleanPassengers, by: "Bettina / Büro" });
         row.passengers = cleanPassengers;
       }
       await writeGpsImport(data);
@@ -2100,17 +2100,17 @@ const open = taskId
     if(!requireAdmin(req,res))return;
     try{
       const employeeId=String(req.params.employeeId||""),date=String(req.params.date||""),type=String(req.body?.type||"");
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!["urlaub","za","auto","none"].includes(type))return res.status(400).json({ok:false,error:"Buchungsart oder Datum prÃ¼fen."});
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!["urlaub","za","auto","none"].includes(type))return res.status(400).json({ok:false,error:"Buchungsart oder Datum prüfen."});
       if(await closedMonthFor(employeeId,date))return res.status(409).json({ok:false,error:"Der Monat ist abgeschlossen."});
       const helper=require("./calendar-employee-bookings"),employees=typeof readEmployees==="function"?await readEmployees():[],context=await helper.calendarContext(dataDir,{employees});
-      if(context.releases.some(row=>String(row.employeeId)===employeeId&&row.date===date&&row.released===true&&row.returned!==true))return res.status(409).json({ok:false,error:"Der Tag ist freigegeben. Zuerst in der Zeitkontrolle zurÃ¼ckgeben."});
-      if(context.timeEvents.some(row=>String(row.employeeId)===employeeId&&row.date===date&&["start","weiter","up"].includes(row.type)))return res.status(409).json({ok:false,error:"FÃ¼r diesen Tag sind Zeiten erfasst. Bitte in der Zeitkontrolle bearbeiten."});
+      if(context.releases.some(row=>String(row.employeeId)===employeeId&&row.date===date&&row.released===true&&row.returned!==true))return res.status(409).json({ok:false,error:"Der Tag ist freigegeben. Zuerst in der Zeitkontrolle zurückgeben."});
+      if(context.timeEvents.some(row=>String(row.employeeId)===employeeId&&row.date===date&&["start","weiter","up"].includes(row.type)))return res.status(409).json({ok:false,error:"Für diesen Tag sind Zeiten erfasst. Bitte in der Zeitkontrolle bearbeiten."});
       const rows=await readJson(ASSIGNMENTS,[]),current=rows.find(row=>row.source===helper.SOURCE&&String(row.employeeId)===employeeId&&row.date===date);
       const previous=context.overrides.find(row=>String(row.employeeId)===employeeId&&row.date===date);
-      if(!current&&!previous)return res.status(409).json({ok:false,error:"Kalenderbelegung hat sich geÃ¤ndert. Planung neu laden."});
+      if(!current&&!previous)return res.status(409).json({ok:false,error:"Kalenderbelegung hat sich geändert. Planung neu laden."});
       if(current?.cardType==="feiertag")return res.status(400).json({ok:false,error:"Feiertag bleibt ohne Urlaubs- oder ZA-Abzug."});
       const remaining=context.overrides.filter(row=>!(String(row.employeeId)===employeeId&&row.date===date));
-      if(type!=="auto")remaining.push({employeeId,date,type,updatedAt:new Date().toISOString(),changedBy:String(req.body?.changedBy||"BÃ¼ro").slice(0,100),history:[...(previous?.history||[]),{at:new Date().toISOString(),from:previous?.type||current?.cardType||"auto",to:type}].slice(-100)});
+      if(type!=="auto")remaining.push({employeeId,date,type,updatedAt:new Date().toISOString(),changedBy:String(req.body?.changedBy||"Büro").slice(0,100),history:[...(previous?.history||[]),{at:new Date().toISOString(),from:previous?.type||current?.cardType||"auto",to:type}].slice(-100)});
       await writeJson(path.join(ROOT,"calendar-booking-overrides.json"),remaining);
       await appendEvent({type:"calendar_booking_changed",detail:employeeId+" "+date+" "+type,source:"office"});
       res.json({ok:true,assignments:await readJson(ASSIGNMENTS,[])});
@@ -2120,7 +2120,7 @@ const open = taskId
     if(!requireAdmin(req,res))return;
     try{
       const year=Number(req.query.year||new Date().getFullYear());
-      if(!Number.isInteger(year)||year<2026||year>2100)return res.status(400).json({ok:false,error:"Jahr prÃ¼fen."});
+      if(!Number.isInteger(year)||year<2026||year>2100)return res.status(400).json({ok:false,error:"Jahr prüfen."});
       const from=year+"-01-01",to=year+"-12-31",helper=require("./calendar-employee-bookings"),employees=typeof readEmployees==="function"?await readEmployees():[];
       const assignments=await helper.assignmentsForCalendar(dataDir,await readJson(ASSIGNMENTS,[]),{employees,from,to});
       res.json({ok:true,year,status:"planned",employees:employees.filter(e=>e.active!==false&&e.archived!==true).map(e=>({employeeId:String(e.id),employeeName:e.name,...helper.totals(assignments,e.id,from,to)}))});
@@ -2146,8 +2146,8 @@ const open = taskId
       });
       const digest=require("node:crypto").createHash("sha256").update(JSON.stringify([jobId,result])).digest("hex");
       if(data.commit===true){
-        if(!result.planned.length||result.remaining>0)throw Error("Die gewÃ¤hlte Mannschaft hat im Zeitfenster zu wenig freie Stunden.");
-        if(data.preview!==digest)return res.status(409).json({ok:false,error:"Die Planung hat sich geÃ¤ndert. Bitte Vorschau neu berechnen."});
+        if(!result.planned.length||result.remaining>0)throw Error("Die gewählte Mannschaft hat im Zeitfenster zu wenig freie Stunden.");
+        if(data.preview!==digest)return res.status(409).json({ok:false,error:"Die Planung hat sich geändert. Bitte Vorschau neu berechnen."});
         const added=result.planned.map(row=>({...row,id:require("node:crypto").randomUUID(),jobName:job.name,city:job.city||"",address:job.address||"",
           cardType:"site",source:"contract_staffing"}));
         await writeJson(ASSIGNMENTS,[...assignments.filter(row=>row.source!=="company_calendar"),...added]);
@@ -2240,7 +2240,7 @@ const open = taskId
       if (minutesFromHM(to) <= minutesFromHM(from)) {
         return res.status(400).json({ ok:false, error:"Die Bis-Zeit muss nach der Von-Zeit liegen." });
       }
-      if (!reason) return res.status(400).json({ ok:false, error:"Bitte einen kurzen Grund fÃ¼r den Nachtrag angeben." });
+      if (!reason) return res.status(400).json({ ok:false, error:"Bitte einen kurzen Grund für den Nachtrag angeben." });
 
       const assignments = await readJson(ASSIGNMENTS, []);
       const candidates = findSiteCandidates(assignments, query);
@@ -2248,10 +2248,10 @@ const open = taskId
       if (!selected && candidates.length === 1) selected = candidates[0];
       if (!selected) {
         const choices = candidates.slice(0, 5).map(site => assignmentLabel(site)).join(", ");
-        throw new Error(choices ? `Baustelle nicht eindeutig. Bitte genauer eingeben: ${choices}` : `Fertige Baustelle â€ž${query}â€œ nicht gefunden.`);
+        throw new Error(choices ? `Baustelle nicht eindeutig. Bitte genauer eingeben: ${choices}` : `Fertige Baustelle „${query}“ nicht gefunden.`);
       }
       const meta = typeof readJobMeta === "function" ? await readJobMeta(selected.jobId) : {};
-      if (!["Fertig â€“ nicht abgerechnet", "Geschlossen"].includes(String(meta?.status || ""))) {
+      if (!["Fertig – nicht abgerechnet", "Geschlossen"].includes(String(meta?.status || ""))) {
         throw new Error(`${assignmentLabel(selected)} ist nicht als fertige Baustelle markiert. Bitte normal einstempeln.`);
       }
 
@@ -2265,7 +2265,7 @@ const open = taskId
       const states = await readJson(STATES, {});
       const state = { ...(states[employeeId] || {}), employeeId, employeeName, timeline:Array.isArray(states[employeeId]?.timeline) ? states[employeeId].timeline : [] };
       state.afterEntryJob = { date, jobId:selected.jobId, jobName:selected.jobName, from, to, reason, segmentId, createdAt };
-      state.timeline.push({ at:createdAt, time:to, type:"finished_job_afterentry", detail:`Nachtrag ${from}â€“${to} Â· ${reason}`, jobId:selected.jobId, jobName:selected.jobName, source:"employee", manual:true });
+      state.timeline.push({ at:createdAt, time:to, type:"finished_job_afterentry", detail:`Nachtrag ${from}–${to} · ${reason}`, jobId:selected.jobId, jobName:selected.jobName, source:"employee", manual:true });
       state.timeline = state.timeline.slice(-200);
       states[employeeId] = state;
       await writeJson(STATES, states);
@@ -2277,7 +2277,7 @@ const open = taskId
         try {
           await sendWhatsApp({
             to:chefPhone,
-            reply:["ðŸ“ Nachtrag auf fertige Baustelle", `ðŸ‘· ${employeeName}`, `ðŸ—ï¸ ${assignmentLabel(selected)}`, `ðŸ“… ${date} Â· ${from}â€“${to}`, `â„¹ï¸ ${reason}`, "ðŸ“¸ Weitere WhatsApp-Fotos werden diesem Nachtrag zugeordnet."].join("\n"),
+            reply:["📝 Nachtrag auf fertige Baustelle", `👷 ${employeeName}`, `🏗️ ${assignmentLabel(selected)}`, `📅 ${date} · ${from}–${to}`, `ℹ️ ${reason}`, "📸 Weitere WhatsApp-Fotos werden diesem Nachtrag zugeordnet."].join("\n"),
             buttons:[],
           });
           notification = { sent:true };
@@ -2330,7 +2330,7 @@ const open = taskId
         to: toMinutes === null ? "" : hmFromMinutes(toMinutes),
         jobId: String(row.jobId || ""),
         jobName: String(row.jobName || ""),
-        reason: String(row.reason || (officeUnproductive ? "BÃ¼ro" : "")),
+        reason: String(row.reason || (officeUnproductive ? "Büro" : "")),
         unproductiveCategory: String(row.unproductiveCategory || ""),
         unproductiveCode: String(row.unproductiveCode || row.upCode || ""),
         absenceType: String(row.absenceType || ""),
@@ -2355,7 +2355,7 @@ const open = taskId
     const reason=String(segment?.reason || segment?.jobName || segment?.absenceType || "").trim();
     const raw=reason.toLowerCase();
     const category=/urlaub/.test(raw)&&!/sonderurlaub/.test(raw)?"vacation":/krank/.test(raw)?"sick":/arzt|sonderurlaub/.test(raw)?"other":"";
-    const codes={"bÃ¼ro":"022","urlaub":"900","krank":"901","arzt":"902","berufsschule":"903","feiertag":"904","schulung extern":"905","schulung intern":"909","sonderurlaub":"911","musterung":"912","werkstatt":"913","firma aufrÃ¤umen":"917","lehrlingswettbewerb":"918","betriebsausflug":"927","zeitausgleich":"930","quarantÃ¤ne":"945","kurzarbeit":"946","sanierung":"9999"};
+    const codes={"büro":"022","urlaub":"900","krank":"901","arzt":"902","berufsschule":"903","feiertag":"904","schulung extern":"905","schulung intern":"909","sonderurlaub":"911","musterung":"912","werkstatt":"913","firma aufräumen":"917","lehrlingswettbewerb":"918","betriebsausflug":"927","zeitausgleich":"930","quarantäne":"945","kurzarbeit":"946","sanierung":"9999"};
     return {category,code:String(segment?.unproductiveCode || codes[raw] || ""),reason};
   }
 
@@ -2381,7 +2381,7 @@ const open = taskId
     const firstAfter = history.find(row => (Date.parse(row?.at || "") || 0) > releasedAt);
     if (Array.isArray(firstAfter?.before)) return firstAfter.before;
     // Bei alten Freigaben kann die Mitarbeiterzeit inzwischen bereits entkoppelt
-    // sein. Dann ist der ursprÃ¼ngliche Korrekturstand die letzte Quelle mit
+    // sein. Dann ist der ursprüngliche Korrekturstand die letzte Quelle mit
     // Baustellenwissen und muss vor der baustellenlosen Zeitkarte Vorrang haben.
     if (Array.isArray(correction?.originalSegments) && correction.originalSegments.some(row=>row?.jobId||row?.jobName)) {
       return correction.originalSegments;
@@ -2516,8 +2516,8 @@ const open = taskId
   }
 
 
-  // Tagesfolien derselben Baustelle fÃ¼r den Teamabgleich.
-  // Es werden ausschlieÃŸlich Mitarbeiter vorgeschlagen, die am selben Tag
+  // Tagesfolien derselben Baustelle für den Teamabgleich.
+  // Es werden ausschließlich Mitarbeiter vorgeschlagen, die am selben Tag
   // zumindest einen Arbeitsblock auf einer identischen Baustelle besitzen.
   app.get("/kristine/api/team-candidates/:employeeId/:date", async (req, res) => {
     if (!requireAdmin(req, res)) return;
@@ -2588,7 +2588,7 @@ const open = taskId
   });
 
 
-  // KRISTOOL 0023.43 Â· endgÃ¼ltige Tagesfreigabe
+  // KRISTOOL 0023.43 · endgültige Tagesfreigabe
   app.get("/kristine/api/day-release/:employeeId/:date", async (req, res) => {
     if (!requireAdmin(req, res)) return;
     try {
@@ -2623,7 +2623,7 @@ const open = taskId
       if (await closedMonthFor(employeeId,date)) return res.status(409).json({ok:false,error:"Der Monat ist bereits abgeschlossen."});
       const checks=req.body?.checks&&typeof req.body.checks==="object"?req.body.checks:{};
       const required=["times","regie","close","diet","fl","ch"];
-      if(required.some(key=>checks[key]!==true)) return res.status(400).json({ok:false,error:"Bitte alle Kontrollpunkte bestÃ¤tigen."});
+      if(required.some(key=>checks[key]!==true)) return res.status(400).json({ok:false,error:"Bitte alle Kontrollpunkte bestätigen."});
       const reviewer=String(req.body?.reviewer||"").trim().slice(0,120);
       if(!reviewer) return res.status(400).json({ok:false,error:"Name der Kontrolle fehlt."});
       const employeeName=String(req.body?.employeeName||employeeId).trim().slice(0,160);
@@ -2658,15 +2658,15 @@ const open = taskId
       if(conflict){
         const choice=String(req.body?.vacationDecision||conflict.decision||"");
         if(!["work","vacation","both"].includes(choice)||req.body?.vacationSignature!==conflict.signature)
-          return res.status(409).json({ok:false,error:"Arbeit und Urlaub: bitte den Konflikt ausdrÃ¼cklich bestÃ¤tigen."});
+          return res.status(409).json({ok:false,error:"Arbeit und Urlaub: bitte den Konflikt ausdrücklich bestätigen."});
         if(choice==="both"&&!conflict.canBoth)
-          return res.status(409).json({ok:false,error:"Bitte zuerst getrennte, nicht Ã¼berlappende Arbeits- und UrlaubszeitblÃ¶cke erfassen."});
+          return res.status(409).json({ok:false,error:"Bitte zuerst getrennte, nicht überlappende Arbeits- und Urlaubszeitblöcke erfassen."});
         if(choice==="both"||choice==="vacation"){
           const models=await readJson(WORKTIME_MODELS,[]);
           const target=payrollModel.schedule(models,master,date).targetMinutes;
-          if(choice==="vacation"&&target<=0)return res.status(409).json({ok:false,error:"Kein Tagessoll eingetragen: Urlaub bitte zuerst im Zeitmodell prÃ¼fen."});
+          if(choice==="vacation"&&target<=0)return res.status(409).json({ok:false,error:"Kein Tagessoll eingetragen: Urlaub bitte zuerst im Zeitmodell prüfen."});
           if(choice==="both"&&conflict.vacationMinutes>Math.max(0,target-conflict.workMinutes))
-            return res.status(409).json({ok:false,error:"Urlaubszeit ist grÃ¶ÃŸer als das verbleibende Tagessoll."});
+            return res.status(409).json({ok:false,error:"Urlaubszeit ist größer als das verbleibende Tagessoll."});
         }
         release.vacationResolution={choice,signature:conflict.signature,reviewer,at:now};
       }else delete release.vacationResolution;
@@ -2708,10 +2708,10 @@ const open = taskId
 
   function dayControlSegmentLabel(segment, kind) {
     if(kind==="break")return segment?.type==="lunch"?"Mittag":"Pause";
-    if(kind==="za")return "ZA Â· Zeitausgleich";
+    if(kind==="za")return "ZA · Zeitausgleich";
     if(kind==="vacation"||kind==="absence")return String(segment?.reason||segment?.jobName||segment?.absenceType||"Abwesenheit");
     const detail=String(segment?.reason||"").trim();
-    return detail?`Arbeit Â· ${detail}`:"Arbeit";
+    return detail?`Arbeit · ${detail}`:"Arbeit";
   }
 
   function dayControlEmployeeModel(models, employee, {preferInferred=false}={}) {
@@ -2813,11 +2813,11 @@ const open = taskId
       const payrollSchedule=fullDayType?dayControlPayrollSchedule(worktimeModels,employee,date):null;
       let scheduleWarning=vacationConflictMessage(conflict);
       if(fullDayType&&payrollSchedule){
-        const label=fullDayType==="feiertag"?"Feiertag":fullDayType==="za"?"ZA Â· Zeitausgleich":"Urlaub";
+        const label=fullDayType==="feiertag"?"Feiertag":fullDayType==="za"?"ZA · Zeitausgleich":"Urlaub";
         segments=[{type:"up",from:payrollSchedule.from,to:payrollSchedule.to,reason:label,absenceType:fullDayType,unproductiveCode:fullDayType==="za"?"930":fullDayType==="feiertag"?"904":"900"}];
       }else if(fullDayType){
         segments=[];
-        scheduleWarning=`${fullDayType==="za"?"ZA":"Urlaub"}: Im Zeitmodell fehlen Sollstunden fÃ¼r diesen Tag.`;
+        scheduleWarning=`${fullDayType==="za"?"ZA":"Urlaub"}: Im Zeitmodell fehlen Sollstunden für diesen Tag.`;
       }else if(!closed&&!segments.length&&plannedAbsence){
         const type=String(plannedAbsence.type||"");
         const row=plannedAbsence.row||{};
@@ -2858,11 +2858,11 @@ const open = taskId
     if(!requireAdmin(req,res))return;
     try{
       const date=String(req.params.date||localDateISO()).slice(0,10);
-      const reviewer=String(req.body?.reviewer||"Bettina / BÃ¼ro").trim().slice(0,120);
+      const reviewer=String(req.body?.reviewer||"Bettina / Büro").trim().slice(0,120);
       if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!reviewer)return res.status(400).json({ok:false,error:"Datum oder Kontrolle fehlt."});
       const overview=await buildDayControl(date);
-      if(!overview.items.length)return res.status(409).json({ok:false,error:"FÃ¼r diesen Tag wurden keine Mitarbeiter gefunden."});
-      if(!overview.allReleased)return res.status(409).json({ok:false,error:"Bitte zuerst alle Mitarbeiter prÃ¼fen und freigeben."});
+      if(!overview.items.length)return res.status(409).json({ok:false,error:"Für diesen Tag wurden keine Mitarbeiter gefunden."});
+      if(!overview.allReleased)return res.status(409).json({ok:false,error:"Bitte zuerst alle Mitarbeiter prüfen und freigeben."});
       const controls=await readJson(DAY_CONTROLS,[]),now=new Date().toISOString();
       let control=controls.find(row=>String(row.date)===date);
       if(!control){control={id:`day_control_${date}`,date,createdAt:now};controls.push(control)}
@@ -2878,8 +2878,8 @@ const open = taskId
       const date=String(req.params.date||localDateISO()).slice(0,10);
       const employeeId=String(req.body?.employeeId||"").trim();
       if (await closedMonthFor(employeeId,date)) return res.status(409).json({ok:false,error:"Der Monat ist bereits abgeschlossen."});
-      const reason=String(req.body?.reason||"Bitte Tageszeiten nochmals prÃ¼fen.").trim().slice(0,300);
-      const returnedBy=String(req.body?.returnedBy||"Bettina / BÃ¼ro").trim().slice(0,120);
+      const reason=String(req.body?.reason||"Bitte Tageszeiten nochmals prüfen.").trim().slice(0,300);
+      const returnedBy=String(req.body?.returnedBy||"Bettina / Büro").trim().slice(0,120);
       if(!employeeId||!/^\d{4}-\d{2}-\d{2}$/.test(date))return res.status(400).json({ok:false,error:"Mitarbeiter oder Datum fehlt."});
       const employees=typeof readEmployees==="function"?await readEmployees().catch(()=>[]):[];
       const employee=findEmployeeMaster(employees,{employeeId});
@@ -2953,7 +2953,7 @@ const open = taskId
           earlyStartConfirmed:correction.earlyStartConfirmed===true,
           note: correction.note || "",
           updatedAt: correction.updatedAt || null,
-          updatedBy: correction.updatedBy || "BÃ¼ro",
+          updatedBy: correction.updatedBy || "Büro",
           history: Array.isArray(correction.history) ? correction.history.slice(-20) : [],
         } : null,
       });
@@ -2996,7 +2996,7 @@ const open = taskId
     const conflict=closed?null:vacationConflictFor(original,absence,release);
     let segments=vacationPreview(original,conflict),source="Buchungen",automatic=false;
     if(schedule.fixedSegments!==null&&employeeBelongsToDay(employee,date)&&!conflict){
-      segments=schedule.fixedSegments;automatic=true;source="Fixe Lohnzeit Â· "+schedule.model.name;
+      segments=schedule.fixedSegments;automatic=true;source="Fixe Lohnzeit · "+schedule.model.name;
     }
     const confirmedOctoberSick=monthBalances.personnelNumber(employee)==="276"&&["2026-10-12","2026-10-13"].includes(date);
     const type=conflict?(conflict.decision==="vacation"?"urlaub":""):holiday?"feiertag":absence?assignmentAbsenceType(absence):confirmedOctoberSick?"krank":"";
@@ -3008,7 +3008,7 @@ const open = taskId
       const label=holiday?.name||{urlaub:"Urlaub",krank:"Krank",feiertag:"Feiertag",za:"Zeitausgleich",arzt:"Arzt",sonderurlaub:"Sonderurlaub"}[type]||String(absence?.jobName||"Abwesenheit");
       const from=segments[0]?.from||"07:00",start=minutesFromHM(from),minutes=schedule.targetMinutes;
       segments=minutes>0?[{id:"absence_"+date,type:"up",from,to:payrollModel.hm(start+minutes),reason:label,absenceType:type,unproductiveCategory:type==="urlaub"?"vacation":type==="krank"?"sick":"other",unproductiveCode:code}]:[];
-      source=label+" Â· "+schedule.model.name;
+      source=label+" · "+schedule.model.name;
     }
     const closedDay=closed?.report?.days?.find(d=>d.date===date);
     let trainingTargetMinutes=closedDay?.trainingTargetMinutes || 0;
@@ -3022,10 +3022,10 @@ const open = taskId
         segments=[];
         trainingTargetMinutes=schedule.targetMinutes;
         automatic=true;
-        source="Schulung Â· Tagessoll";
+        source="Schulung · Tagessoll";
       }
     }
-    if(conflict&&!conflict.decision)source="Arbeit / Urlaub â€“ KlÃ¤rung erforderlich";
+    if(conflict&&!conflict.decision)source="Arbeit / Urlaub – Klärung erforderlich";
     if(correction){
       segments=vacationPreview(correction.segments,conflict);
       source="Lohnzeit korrigiert";
@@ -3035,7 +3035,7 @@ const open = taskId
     if(!closed && date==="2026-11-17" && monthBalances.personnelNumber(employee)==="139" &&
        schedule.targetMinutes===468 && payrollModel.isConfirmedTrainingTemplate(segments)){
       segments=[];trainingTargetMinutes=schedule.targetMinutes;automatic=true;
-      source="Schulung Â· bestÃ¤tigtes Tagessoll";
+      source="Schulung · bestätigtes Tagessoll";
     }
     if(closed){segments=closed.days.find(d=>d.date===date)?.segments||[];source="Abgeschlossen";automatic=true}
     segments=segments.map(segment=>payrollModel.isTimeOffInLieu(segment) && String(segment.unproductiveCode)!=="930"
@@ -3118,7 +3118,7 @@ const open = taskId
     await startupReady;
     try{
       const from=String(req.query?.from||""),to=String(req.query?.to||"");
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||(new Date(to)-new Date(from))/86400000>370)return res.status(400).json({ok:false,error:"Zeitraum prÃ¼fen (maximal 12 Monate)."});
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to||(new Date(to)-new Date(from))/86400000>370)return res.status(400).json({ok:false,error:"Zeitraum prüfen (maximal 12 Monate)."});
       const context=await monthlyContext(),employee=context.employees.find(e=>String(e.id||e.employeeId)===String(req.params.employeeId));
       if(!employee)return res.status(404).json({ok:false,error:"Mitarbeiter nicht gefunden."});
       const days=[];
@@ -3147,34 +3147,34 @@ const open = taskId
     try{
       const employeeId=String(req.params.employeeId),date=String(req.params.date);
       if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>=localDateISO())return res.status(400).json({ok:false,error:"Nur vergangene Tage bearbeiten."});
-      if(await closedMonthFor(employeeId,date))return res.status(409).json({ok:false,error:"Monat abgeschlossen â€“ Stunden gesperrt. Zuerst ausdrÃ¼cklich mit BegrÃ¼ndung wieder Ã¶ffnen."});
+      if(await closedMonthFor(employeeId,date))return res.status(409).json({ok:false,error:"Monat abgeschlossen – Stunden gesperrt. Zuerst ausdrücklich mit Begründung wieder öffnen."});
       const context=await monthlyContext(),employee=context.employees.find(e=>String(e.id||e.employeeId)===employeeId);
       if(!employee)return res.status(404).json({ok:false,error:"Mitarbeiter nicht gefunden."});
-      const by=String(req.body?.correctedBy||"Bettina / BÃ¼ro").slice(0,120);
+      const by=String(req.body?.correctedBy||"Bettina / Büro").slice(0,120);
       let row=context.corrections.find(r=>r.employeeId===employeeId&&r.date===date);
       const now=new Date().toISOString();
       if(req.body?.undoVersion){
         const step=payrollUndoSteps(row).at(-1);
-        if(!step||payrollUndoVersion(row)!==req.body.undoVersion)return res.status(409).json({ok:false,error:"RÃ¼ckgÃ¤ngig-Stand hat sich geÃ¤ndert. Bitte die Ansicht neu laden."});
-        const reason="Lohnzeitkorrektur rÃ¼ckgÃ¤ngig gemacht";
+        if(!step||payrollUndoVersion(row)!==req.body.undoVersion)return res.status(409).json({ok:false,error:"Rückgängig-Stand hat sich geändert. Bitte die Ansicht neu laden."});
+        const reason="Lohnzeitkorrektur rückgängig gemacht";
         row.history.push({at:now,by,reason,before:row.segments,after:step.before,beforePauseRemovalReason:row.pauseRemovalReason||"",undo:true});
         Object.assign(row,{segments:step.before,pauseRemovalReason:step.beforePauseRemovalReason||"",reason,updatedAt:now,updatedBy:by});
         await writeJson(PAYROLL_CORRECTIONS,context.corrections);
         return res.json({ok:true,segments:monthlyDay(context,employee,date).segments});
       }
       const reason=String(req.body?.reason||"").trim().slice(0,300);
-      if(reason.length<5)return res.status(400).json({ok:false,error:"Bitte einen nachvollziehbaren Ã„nderungsgrund eingeben."});
-      if(!Array.isArray(req.body?.segments))return res.status(400).json({ok:false,error:"ZeitblÃ¶cke fehlen."});
+      if(reason.length<5)return res.status(400).json({ok:false,error:"Bitte einen nachvollziehbaren Änderungsgrund eingeben."});
+      if(!Array.isArray(req.body?.segments))return res.status(400).json({ok:false,error:"Zeitblöcke fehlen."});
       const segments=req.body.segments.map((r,i)=>({id:String(r.id||"payroll_"+Date.now()+"_"+i),type:r.type,from:String(r.from||""),to:String(r.to||""),reason:String(r.reason||"").slice(0,140),unproductiveCategory:String(r.unproductiveCategory||"").slice(0,40),unproductiveCode:String(r.unproductiveCode||"").slice(0,12),absenceType:String(r.absenceType||"").slice(0,40),jobId:"",jobName:""})).sort((a,b)=>String(a.from).localeCompare(String(b.from)));
       for(let i=0;i<segments.length;i++){
         const r=segments[i],a=payrollModel.minute(r.from),b=payrollModel.minute(r.to);
-        if(!["work","up","lunch","pause"].includes(r.type)||a===null||b===null||b<=a||(i&&payrollModel.minute(segments[i-1].to)>a))return res.status(400).json({ok:false,error:"ZeitblÃ¶cke sind ungÃ¼ltig oder Ã¼berschneiden sich."});
+        if(!["work","up","lunch","pause"].includes(r.type)||a===null||b===null||b<=a||(i&&payrollModel.minute(segments[i-1].to)>a))return res.status(400).json({ok:false,error:"Zeitblöcke sind ungültig oder überschneiden sich."});
       }
       const before=monthlyDay(context,employee,date).segments;
       const requestedPauseRemoval=req.body?.pauseRemovalReason;
       const beforePauseRemovalReason=row?.pauseRemovalReason||"";
       const pauseRemovalReason=typeof requestedPauseRemoval==="string"?requestedPauseRemoval.trim().slice(0,300):beforePauseRemovalReason;
-      if(typeof requestedPauseRemoval==="string"&&pauseRemovalReason.length<5)return res.status(400).json({ok:false,error:"Bitte begrÃ¼nden, warum die Morgenpause entfÃ¤llt."});
+      if(typeof requestedPauseRemoval==="string"&&pauseRemovalReason.length<5)return res.status(400).json({ok:false,error:"Bitte begründen, warum die Morgenpause entfällt."});
       if(!row){row={employeeId,date,history:[]};context.corrections.push(row)}
       row.history.push({at:now,by,reason,before,after:segments,beforePauseRemovalReason,pauseRemovalReason});Object.assign(row,{segments,pauseRemovalReason,reason,updatedAt:now,updatedBy:by});
       await writeJson(PAYROLL_CORRECTIONS,context.corrections);
@@ -3189,7 +3189,7 @@ const open = taskId
     try{
       const employeeId=String(req.body?.employeeId||""),month=String(req.body?.month||""),
         reason=String(req.body?.reason||"").trim().slice(0,500),reviewer=String(req.body?.reviewer||"").trim().slice(0,120);
-      if(!employeeId||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||reason.length<5||!reviewer||req.body?.acknowledge!==true)return res.status(400).json({ok:false,error:"WiederÃ¶ffnung ausdrÃ¼cklich bestÃ¤tigen und mit Name sowie nachvollziehbarer BegrÃ¼ndung protokollieren."});
+      if(!employeeId||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||reason.length<5||!reviewer||req.body?.acknowledge!==true)return res.status(400).json({ok:false,error:"Wiederöffnung ausdrücklich bestätigen und mit Name sowie nachvollziehbarer Begründung protokollieren."});
       const closures=await readJson(MONTH_CLOSURES,[]),closed=closures.find(r=>r.employeeId===employeeId&&r.month===month);
       if(!closed)return res.status(409).json({ok:false,error:"Dieser Mitarbeiter-Monat ist nicht abgeschlossen."});
       const history=await readJson(MONTH_REOPENINGS,[]),corrections=await readJson(PAYROLL_CORRECTIONS,[]),now=new Date().toISOString();
@@ -3239,13 +3239,13 @@ const open = taskId
     await startupReady;
     try {
       const month = String(req.body?.month || "");
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ok:false,error:"Monat prÃ¼fen."});
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ok:false,error:"Monat prüfen."});
       const from = `${month}-01`, end = new Date(`${from}T12:00:00Z`);
       end.setUTCMonth(end.getUTCMonth()+1,0);
       const to = end.toISOString().slice(0,10);
-      if (to >= localDateISO()) return res.status(400).json({ok:false,error:"Nur vollstÃ¤ndig vergangene Monate kÃ¶nnen abgeschlossen werden."});
+      if (to >= localDateISO()) return res.status(400).json({ok:false,error:"Nur vollständig vergangene Monate können abgeschlossen werden."});
       const people = Array.isArray(req.body?.people) ? req.body.people : [];
-      if (!people.length) return res.status(400).json({ok:false,error:"Mindestens einen Mitarbeiter auswÃ¤hlen."});
+      if (!people.length) return res.status(400).json({ok:false,error:"Mindestens einen Mitarbeiter auswählen."});
       const [closures,events,states,releases,employees,assignments] = await Promise.all([
         readJson(MONTH_CLOSURES,[]),readJson(TIME_EVENTS,[]),readJson(STATES,{}),readJson(DAY_RELEASES,[]),
         typeof readEmployees === "function" ? readEmployees() : [],readJson(ASSIGNMENTS,[])
@@ -3261,12 +3261,12 @@ const open = taskId
         for (let d = new Date(`${from}T12:00:00Z`); d <= end; d.setUTCDate(d.getUTCDate()+1)) {
           const date = d.toISOString().slice(0,10);
           const payrollDay=monthlyDay(payrollContext,employee,date);
-          if(payrollDay.vacationConflict&&!payrollDay.vacationConflict.decision)return res.status(409).json({ok:false,error:`${employee.name||employeeId}: Arbeit/Urlaub am ${date} zuerst klÃ¤ren.`});
+          if(payrollDay.vacationConflict&&!payrollDay.vacationConflict.decision)return res.status(409).json({ok:false,error:`${employee.name||employeeId}: Arbeit/Urlaub am ${date} zuerst klären.`});
           const segments=payrollDay.segments;
           if (!payrollDay.payrollAutomatic && segments.length && (!dayControlReleaseForEmployee(releases,employee,date)?.released || dayControlReleaseForEmployee(releases,employee,date)?.returned)) {
             return res.status(409).json({ok:false,error:`${employee.name || employeeId}: ${date} ist noch nicht freigegeben.`});
           }
-          if (segments.some(row => !row.to || minutesFromHM(row.to) <= minutesFromHM(row.from))) return res.status(409).json({ok:false,error:`${employee.name || employeeId}: ${date} enthÃ¤lt offene oder ungÃ¼ltige Zeiten.`});
+          if (segments.some(row => !row.to || minutesFromHM(row.to) <= minutesFromHM(row.from))) return res.status(409).json({ok:false,error:`${employee.name || employeeId}: ${date} enthält offene oder ungültige Zeiten.`});
           const employeeName = String(employee.name || employeeId);
           if(!payrollContext.reopenings.some(r=>r.employeeId===employeeId&&r.month===month))pendingProjects.push({employeeId,employeeName,date,segments:buildEditableSegments(events,employeeId,date,states[employeeId]||{}),source:"month_close"});
           const frozenEvents = eventsForEmployeeSegments({employeeId,employeeName,date,segments});
@@ -3275,7 +3275,7 @@ const open = taskId
         const reportDays = Array.isArray(person.days) ? person.days : [];
         const reportedByDate = new Map(reportDays.map(row => [row.date,row]));
         if (reportDays.length !== days.length || reportedByDate.size !== days.length || days.some(day => !reportedByDate.has(day.date))) {
-          return res.status(400).json({ok:false,error:"Die vollstÃ¤ndige MonatsÃ¼bersicht zuerst neu aufbauen."});
+          return res.status(400).json({ok:false,error:"Die vollständige Monatsübersicht zuerst neu aufbauen."});
         }
         for (const day of days) {
           const payrollDay=monthlyDay(payrollContext,employee,day.date);
@@ -3286,15 +3286,15 @@ const open = taskId
           const release = dayControlReleaseForEmployee(releases,employee,day.date);
           const paidAbsence = actual === 0 && reportedActual > 0 && employeeAbsenceForDay(assignments,employee,day.date) && release?.released && !release.returned;
           if (!Number.isFinite(reportedActual) || reportedActual < 0 || (reportedActual !== actual && !paidAbsence)) {
-            return res.status(409).json({ok:false,error:`${employee.name || employeeId}: Die Zeiten am ${day.date} wurden geÃ¤ndert. MonatsÃ¼bersicht neu aufbauen.`});
+            return res.status(409).json({ok:false,error:`${employee.name || employeeId}: Die Zeiten am ${day.date} wurden geändert. Monatsübersicht neu aufbauen.`});
           }
         }
         const reportedTotal = reportDays.reduce((sum,row) => sum + Number(row.actualMinutes || 0),0);
-        if (!Number.isFinite(reportedTotal) || Number(person.totals?.actualMinutes) !== reportedTotal) return res.status(400).json({ok:false,error:"Die Monatssumme stimmt nicht. MonatsÃ¼bersicht neu aufbauen."});
+        if (!Number.isFinite(reportedTotal) || Number(person.totals?.actualMinutes) !== reportedTotal) return res.status(400).json({ok:false,error:"Die Monatssumme stimmt nicht. Monatsübersicht neu aufbauen."});
         const basis=vacationBasis(employee,to,payrollContext.models);
         person.balances=monthBalances.calculate(employee,month,closures,payrollBalanceTotals(days.map(d=>monthlyDay(payrollContext,employee,d.date)),basis),vacationEntitlement(employee,to,basis),payrollSurcharges(payrollContext,employee,from,to),await readJson(MONTH_BALANCE_ADJUSTMENTS,[]),await readJson(ZA_OLD_LEDGER,[]),basis);
         const correction = monthCorrection(payrollContext,employeeId,month,days.map(day=>monthlyDay(payrollContext,employee,day.date)),person.balances);
-        if (correction && req.body?.correctionRevision !== correction.revision) return res.status(409).json({ok:false,error:"Korrektur bitte neu laden, prÃ¼fen und bestÃ¤tigen."});
+        if (correction && req.body?.correctionRevision !== correction.revision) return res.status(409).json({ok:false,error:"Korrektur bitte neu laden, prüfen und bestätigen."});
         created.push({month,employeeId,employeeName:employee.name || employeeId,from,to,closedAt:new Date().toISOString(),days,report:person,...(correction?{correction}:{})});
       }
       // Validate all employees first. Failed closing never closes a partial selection.
@@ -3311,7 +3311,7 @@ const open = taskId
       const closures = await readJson(MONTH_CLOSURES,[]);
       const people = (Array.isArray(req.body?.people) ? req.body.people : []).map(person =>
         (()=>{const fixed=closures.find(row=>row.employeeId===String(person.employeeId)&&row.from===req.body?.from&&row.to===req.body?.to);return fixed?{...fixed.report,balances:fixed.report.balances||person.balances,monthClosed:true}:person})());
-      if (!people.length) return res.status(400).json({ ok:false, error:"Mindestens einen Mitarbeiter auswÃ¤hlen." });
+      if (!people.length) return res.status(400).json({ ok:false, error:"Mindestens einen Mitarbeiter auswählen." });
       const pdf = await createKriszeitMonthlyPdf({
         company: "Farben Krista GmbH & Co KG, 6820 Frastanz",
         from: String(req.body?.from || "").slice(0, 10),
@@ -3351,14 +3351,14 @@ const open = taskId
     if (!requireAdmin(req, res)) return;
     try {
       const from=String(req.body?.from||"").slice(0,10),to=String(req.body?.to||"").slice(0,10),people=Array.isArray(req.body?.people)?req.body.people:[];
-      if(!from||!to||from>to)return res.status(400).json({ok:false,error:"Zeitraum prÃ¼fen."});
+      if(!from||!to||from>to)return res.status(400).json({ok:false,error:"Zeitraum prüfen."});
       const entries=(await readJson(ZA_OLD_LEDGER,[])).map(normalizeZaOldEntry),now=new Date().toISOString();
       for(const person of people){
         const employeeId=String(person.employeeId||"").trim(),minutes=Math.max(0,Math.round(Number(person.minutes)||0));
         if(!employeeId||!minutes)continue;
         const key=`monthly:${employeeId}:${from}:${to}`;
         let row=entries.find(item=>item.id===key);
-        if(!row){row={id:key,employeeId,employeeName:String(person.employeeName||employeeId),type:"monthly_transfer",date:to,from,to,minutes,note:"Aus MonatsÃ¼bersicht in ZA alt Ã¼bertragen",createdAt:now,updatedAt:now};entries.push(row)}
+        if(!row){row={id:key,employeeId,employeeName:String(person.employeeName||employeeId),type:"monthly_transfer",date:to,from,to,minutes,note:"Aus Monatsübersicht in ZA alt übertragen",createdAt:now,updatedAt:now};entries.push(row)}
         else Object.assign(row,{employeeName:String(person.employeeName||row.employeeName),minutes,date:to,from,to,updatedAt:now});
       }
       await writeJson(ZA_OLD_LEDGER,entries);
@@ -3399,7 +3399,7 @@ const open = taskId
       const employeeId=String(req.body?.employeeId||"").trim(),employeeName=String(req.body?.employeeName||employeeId).trim(),date=String(req.body?.date||localDateISO()).slice(0,10),minutes=Math.max(0,Math.round(Number(req.body?.minutes)||0)),note=String(req.body?.note||"Auszahlung").trim().slice(0,300);
       if(!employeeId||!minutes)return res.status(400).json({ok:false,error:"Mitarbeiter und auszuzahlende Stunden angeben."});
       const entries=(await readJson(ZA_OLD_LEDGER,[])).map(normalizeZaOldEntry),balance=zaOldBalances(entries)[employeeId]||0;
-      if(minutes>balance)return res.status(400).json({ok:false,error:`Auszahlung ist hÃ¶her als der ZA-alt-Stand (${Math.floor(balance/60)}:${String(balance%60).padStart(2,"0")}).`});
+      if(minutes>balance)return res.status(400).json({ok:false,error:`Auszahlung ist höher als der ZA-alt-Stand (${Math.floor(balance/60)}:${String(balance%60).padStart(2,"0")}).`});
       const now=new Date().toISOString();entries.push({id:`payout:${employeeId}:${Date.now()}`,employeeId,employeeName,type:"payout",date,from:"",to:"",minutes:-minutes,note,createdAt:now,updatedAt:now});
       await writeJson(ZA_OLD_LEDGER,entries);res.json({ok:true,entries,balances:zaOldBalances(entries)});
     }catch(error){res.status(400).json({ok:false,error:String(error?.message||error)})}
@@ -3415,12 +3415,12 @@ const open = taskId
   app.put("/kristine/api/diet-rules",serializedTimeMutation(async(req,res)=>{
     if(!requireAdmin(req,res))return;
     const rules=dietRules.validateRules(req.body?.rules);
-    if(!rules)return res.status(400).json({ok:false,error:"Bitte Gruppe, Zeitgrenze und DiÃ¤tenart prÃ¼fen."});
+    if(!rules)return res.status(400).json({ok:false,error:"Bitte Gruppe, Zeitgrenze und Diätenart prüfen."});
     try{
       await writeJson(dietRulesFile,rules);
       res.json({ok:true,rules});
     }catch(error){
-      res.status(500).json({ok:false,error:"Die DiÃ¤tenregeln konnten nicht gespeichert werden."});
+      res.status(500).json({ok:false,error:"Die Diätenregeln konnten nicht gespeichert werden."});
     }
   }));
 
@@ -3470,14 +3470,14 @@ const open = taskId
     }
   });
 
-  // KRISTOOL 0023.43 Â· DiÃ¤tenbericht 16.â€“15.
+  // KRISTOOL 0023.43 · Diätenbericht 16.–15.
   app.get("/kristine/api/diet-report", async (req, res) => {
     if (!requireAdmin(req, res)) return;
     try {
       const from = String(req.query?.from || "").slice(0, 10);
       const to = String(req.query?.to || "").slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) {
-        return res.status(400).json({ ok:false, error:"Zeitraum prÃ¼fen." });
+        return res.status(400).json({ ok:false, error:"Zeitraum prüfen." });
       }
 
       const [allEvents, states, corrections, employees, employeeWorkRules, rules, assignments, holidays] = await Promise.all([
@@ -3640,7 +3640,7 @@ const open = taskId
     if (!requireAdmin(req, res)) return;
     try {
       const from=String(req.query?.from||"").slice(0,10),to=String(req.query?.to||"").slice(0,10);
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({ok:false,error:"Zeitraum prÃ¼fen."});
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return res.status(400).json({ok:false,error:"Zeitraum prüfen."});
       const [employees,assignments,employeeWorkRules,worktimeModels]=await Promise.all([
         typeof readEmployees==="function"?readEmployees():[],readJson(ASSIGNMENTS,[]),readJson(EMPLOYEE_WORK_RULES,{}),readJson(WORKTIME_MODELS,[])
       ]);
@@ -3675,30 +3675,30 @@ const open = taskId
       const employeeName = String(req.body?.employeeName || employeeId).trim();
       const closed = await closedMonthFor(employeeId,date);
       const projectScope = req.query?.scope === "project" || req.body?.scope === "project";
-      if(!closed&&!projectScope&&(await readJson(MONTH_REOPENINGS,[])).some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7)))return res.status(409).json({ok:false,error:"Dieser Monat wurde fÃ¼r eine Lohnkorrektur wieder geÃ¶ffnet. Bitte die Einzelansicht in Monatskontrolle verwenden; Baustellenzeiten bleiben getrennt."});
-      if (closed && !projectScope) return res.status(409).json({ok:false,error:"Der Monat ist abgeschlossen. Ã„nderungen sind nur noch in der Baustelle mÃ¶glich."});
+      if(!closed&&!projectScope&&(await readJson(MONTH_REOPENINGS,[])).some(r=>r.employeeId===employeeId&&r.month===date.slice(0,7)))return res.status(409).json({ok:false,error:"Dieser Monat wurde für eine Lohnkorrektur wieder geöffnet. Bitte die Einzelansicht in Monatskontrolle verwenden; Baustellenzeiten bleiben getrennt."});
+      if (closed && !projectScope) return res.status(409).json({ok:false,error:"Der Monat ist abgeschlossen. Änderungen sind nur noch in der Baustelle möglich."});
       const correctionReason = String(req.body?.reason || "").trim().slice(0, 160);
       const correctionNote = String(req.body?.note || "").trim().slice(0, 500);
-      const correctedBy = String(req.kristineActor?.name || req.body?.correctedBy || "BÃ¼ro").trim().slice(0, 120);
+      const correctedBy = String(req.kristineActor?.name || req.body?.correctedBy || "Büro").trim().slice(0, 120);
       const copiedFromRaw = req.body?.copiedFrom && typeof req.body.copiedFrom === "object" ? req.body.copiedFrom : null;
       const copiedFrom = copiedFromRaw ? { employeeId: String(copiedFromRaw.employeeId || "").slice(0, 100), employeeName: String(copiedFromRaw.employeeName || "").trim().slice(0, 160) } : null;
-      const moveLinked = true; // Zeitblock ist die Wahrheit: verknÃ¼pfte EintrÃ¤ge werden immer mitgefÃ¼hrt.
+      const moveLinked = true; // Zeitblock ist die Wahrheit: verknüpfte Einträge werden immer mitgeführt.
       const reassign=req.body?.reassign;
       let incoming = Array.isArray(req.body?.segments) ? req.body.segments : [];
       if(reassign){
         const source=String(reassign.sourceJobId||""),target=String(reassign.targetJobId||"");
         if(!projectScope||!source||source===target||!/^[a-z0-9_-]+$/i.test(source)||!/^[a-z0-9_-]+$/i.test(target))
-          return res.status(400).json({ok:false,error:"UngÃ¼ltige Quell- oder Zielbaustelle."});
+          return res.status(400).json({ok:false,error:"Ungültige Quell- oder Zielbaustelle."});
         const [sourceMeta,targetMeta]=await Promise.all([readJobMeta(source),readJobMeta(target)]);
         if(!sourceMeta?.name||!targetMeta?.name)return res.status(409).json({ok:false,error:"Quell- oder Zielbaustelle fehlt."});
         const events=await readJson(TIME_EVENTS,[]),states=await readJson(STATES,{});
         const archive=closed?await readJson(PROJECT_TIME_ARCHIVE,[]):[];
         incoming=closed?(archive.find(row=>String(row.employeeId)===employeeId&&row.date===date)?.segments||[]):buildEditableSegments(events,employeeId,date,states[employeeId]||{});
         const matched=incoming.filter(segment=>segment.type==="work"&&String(segment.jobId)===source);
-        if(!matched.length)return res.status(409).json({ok:false,error:"Die Quellbuchungen wurden inzwischen geÃ¤ndert. Bitte erneut prÃ¼fen."});
-        if(matched.some(segment=>!segment.to))return res.status(409).json({ok:false,error:"Laufender Zeitabschnitt. Bitte zuerst abschlieÃŸen."});
+        if(!matched.length)return res.status(409).json({ok:false,error:"Die Quellbuchungen wurden inzwischen geändert. Bitte erneut prüfen."});
+        if(matched.some(segment=>!segment.to))return res.status(409).json({ok:false,error:"Laufender Zeitabschnitt. Bitte zuerst abschließen."});
         const seen=matched.map(({from,to})=>({from,to}));
-        if(JSON.stringify(seen)!==JSON.stringify(reassign.expected))return res.status(409).json({ok:false,error:"Zeitabschnitte wurden inzwischen geÃ¤ndert. Bitte erneut prÃ¼fen."});
+        if(JSON.stringify(seen)!==JSON.stringify(reassign.expected))return res.status(409).json({ok:false,error:"Zeitabschnitte wurden inzwischen geändert. Bitte erneut prüfen."});
         incoming=incoming.map(segment=>segment.type==="work"&&String(segment.jobId)===source?{...segment,jobId:target,jobName:targetMeta.name}:segment);
       }
       let segments = incoming.map((segment, index) => ({
@@ -3728,11 +3728,11 @@ const open = taskId
         const segment = segments[index];
         const from = minutesFromHM(segment.from);
         const to = segment.to ? minutesFromHM(segment.to) : null;
-        if (to !== null && to <= from) throw new Error(`UngÃ¼ltiger Zeitraum ${segment.from}â€“${segment.to}`);
+        if (to !== null && to <= from) throw new Error(`Ungültiger Zeitraum ${segment.from}–${segment.to}`);
         if (index > 0) {
           const previous = segments[index - 1];
           const previousTo = previous.to ? minutesFromHM(previous.to) : null;
-          if (previousTo === null || previousTo > from) throw new Error("Zeitsegmente Ã¼berschneiden sich oder ein offenes Segment steht nicht am Ende.");
+          if (previousTo === null || previousTo > from) throw new Error("Zeitsegmente überschneiden sich oder ein offenes Segment steht nicht am Ende.");
         }
       }
 
@@ -3826,7 +3826,7 @@ const open = taskId
         await writeJson(REVIEW_ENTRIES, reviewEntries);
       }
 
-      // Tagesreport ist nur eine Ansicht: nach ZeitblockÃ¤nderungen immer neu erzeugen.
+      // Tagesreport ist nur eine Ansicht: nach Zeitblockänderungen immer neu erzeugen.
       const reportFile = path.join(ROOT, "reports", `Tagesreport_${date}.pdf`);
       await fsp.rm(reportFile, { force: true }).catch(() => {});
       const affectedJobs = new Set([
@@ -3848,7 +3848,7 @@ const open = taskId
         if (active) state.activeAssignmentKey = `${date}|${employeeId}|${active.from}|${active.jobId}`;
         else delete state.activeAssignmentKey;
       }
-      state.timeline.push({ at: createdAt, time: localTimeHM(), type: copiedFrom?.employeeId ? "day_segments_copied" : "day_segments_edited", detail: copiedFrom?.employeeId ? `${segments.length} Tagesabschnitt(e) wie ${copiedFrom.employeeName || copiedFrom.employeeId} Ã¼bernommen` : `${segments.length} Tagesabschnitt(e) durch BÃ¼ro gespeichert`, source: "office", manual: true, movedLinkedEntries: moved, copiedFrom });
+      state.timeline.push({ at: createdAt, time: localTimeHM(), type: copiedFrom?.employeeId ? "day_segments_copied" : "day_segments_edited", detail: copiedFrom?.employeeId ? `${segments.length} Tagesabschnitt(e) wie ${copiedFrom.employeeName || copiedFrom.employeeId} übernommen` : `${segments.length} Tagesabschnitt(e) durch Büro gespeichert`, source: "office", manual: true, movedLinkedEntries: moved, copiedFrom });
       state.timeline = state.timeline.slice(-200);
       states[employeeId] = state;
       await writeJson(STATES, states);
@@ -3886,8 +3886,8 @@ const open = taskId
       const jobName = String(req.body?.jobName || "").trim().slice(0, 140);
       const at = action === "start" || (minutesFromHM(actualAt) !== null && minutesFromHM(actualAt) < 420) ? await officialStartForEmployee(employeeId,actualAt,jobId,date) : actualAt;
       if (!employeeId) return res.status(400).json({ ok: false, error: "employeeId erforderlich" });
-      if (!/^(start|pause|lunch|resume|end)$/.test(action)) return res.status(400).json({ ok: false, error: "UngÃ¼ltige Aktion" });
-      if (minutesFromHM(at) === null) return res.status(400).json({ ok: false, error: "UngÃ¼ltige Uhrzeit" });
+      if (!/^(start|pause|lunch|resume|end)$/.test(action)) return res.status(400).json({ ok: false, error: "Ungültige Aktion" });
+      if (minutesFromHM(at) === null) return res.status(400).json({ ok: false, error: "Ungültige Uhrzeit" });
 
       const [states, assignments] = await Promise.all([readJson(STATES, {}), readJson(ASSIGNMENTS, [])]);
       const state = { ...(states[employeeId] || {}), employeeId, employeeName, timeline: Array.isArray(states[employeeId]?.timeline) ? states[employeeId].timeline : [] };
@@ -3956,12 +3956,12 @@ const open = taskId
     if (!requireAdmin(req, res)) return;
     try {
       const previousTasks = await readJson(TASKS, []);
-      if ((req.body?.tasks || []).some(task => String(task.id).startsWith("krisdrive-day-") && task.status === "done" && previousTasks.find(old => old.id === task.id)?.status !== "done")) return res.status(409).json({ ok: false, error: "Bitte das Tagesfahrtenbuch in KRISDRIVE prÃ¼fen und dort freigeben." });
+      if ((req.body?.tasks || []).some(task => String(task.id).startsWith("krisdrive-day-") && task.status === "done" && previousTasks.find(old => old.id === task.id)?.status !== "done")) return res.status(409).json({ ok: false, error: "Bitte das Tagesfahrtenbuch in KRISDRIVE prüfen und dort freigeben." });
       const previousIds = new Set(previousTasks.map(t => String(t.id || "")));
       const previousById = new Map(previousTasks.map(t => [String(t.id || ""), t]));
       const tasks = Array.isArray(req.body?.tasks) ? req.body.tasks : [];
       if (req.kristineActor?.permissions.taskCreate === false && tasks.some(t => !previousIds.has(String(t?.id || "")))) {
-        return res.status(403).json({ ok:false, error:"Aufgaben anlegen ist fÃ¼r diesen Benutzer nicht freigegeben." });
+        return res.status(403).json({ ok:false, error:"Aufgaben anlegen ist für diesen Benutzer nicht freigegeben." });
       }
       const employees = typeof readEmployees === "function" ? await readEmployees() : [];
       const employeeById = new Map(employees.map(e => [String(e.id || ""), e]));
@@ -3985,11 +3985,11 @@ const open = taskId
           assigneeName: String(t.assigneeName || "").trim().slice(0, 140),
           jobId,
           jobName: String(t.jobName || jobMeta.name || "").trim().slice(0, 140),
-          taskType: ["RÃ¼ckruf","Angebot","Problem","Termin","Reklamation","Sonstiges"].includes(String(t.taskType || "")) ? String(t.taskType) : "Sonstiges",
+          taskType: ["Rückruf","Angebot","Problem","Termin","Reklamation","Sonstiges"].includes(String(t.taskType || "")) ? String(t.taskType) : "Sonstiges",
           appointmentPurpose: t.taskType === "Termin" && t.appointmentPurpose === "offer_site_visit" ? "offer_site_visit" : "",
           priority: ["normal","heute","sofort"].includes(String(t.priority || "")) ? String(t.priority) : "normal",
           creatorId: String(req.kristineActor ? (previousById.get(String(t.id || ""))?.creatorId || req.kristineActor.id) : (t.creatorId || "admin")).slice(0, 100),
-          creatorName: String(req.kristineActor ? (previousById.get(String(t.id || ""))?.creatorName || req.kristineActor.name) : (t.creatorName || "Chef / BÃ¼ro")).trim().slice(0, 140),
+          creatorName: String(req.kristineActor ? (previousById.get(String(t.id || ""))?.creatorName || req.kristineActor.name) : (t.creatorName || "Chef / Büro")).trim().slice(0, 140),
           address: taskAddress,
           contactName: String(t.contactName || jobMeta.contactName || "").trim().slice(0, 140),
           contactPhone: String(t.contactPhone || jobMeta.contactPhone || "").trim().slice(0, 60),
@@ -4026,46 +4026,46 @@ const open = taskId
 
       const notifications = [];
       const newOpenTasks = clean.filter(t => !previousIds.has(String(t.id)) && t.status !== "done");
-      console.log("ðŸ§¾ Aufgaben gespeichert", { total: clean.length, newOpenTasks: newOpenTasks.length });
+      console.log("🧾 Aufgaben gespeichert", { total: clean.length, newOpenTasks: newOpenTasks.length });
       for (const task of newOpenTasks) {
-        console.log("ðŸ§ª TASK-WA 1/5 Aufgabe erkannt", { taskId: task.id, assigneeId: task.assigneeId, assigneeName: task.assigneeName });
+        console.log("🧪 TASK-WA 1/5 Aufgabe erkannt", { taskId: task.id, assigneeId: task.assigneeId, assigneeName: task.assigneeName });
         const employee = employeeById.get(String(task.assigneeId || ""));
-        console.log("ðŸ§ª TASK-WA 2/5 Mitarbeiter gesucht", { taskId: task.id, found: Boolean(employee), employeeId: employee?.id || null, employeeName: employee?.name || null });
+        console.log("🧪 TASK-WA 2/5 Mitarbeiter gesucht", { taskId: task.id, found: Boolean(employee), employeeId: employee?.id || null, employeeName: employee?.name || null });
         const employeePhone = String(employee?.phone || "").replace(/\D/g, "");
-        console.log("ðŸ§ª TASK-WA 3/5 Telefonnummer geprÃ¼ft", { taskId: task.id, phonePresent: Boolean(employeePhone), phoneTail: employeePhone.slice(-6) || null });
+        console.log("🧪 TASK-WA 3/5 Telefonnummer geprüft", { taskId: task.id, phonePresent: Boolean(employeePhone), phoneTail: employeePhone.slice(-6) || null });
         if (!employeePhone) {
           notifications.push({ taskId: task.id, sent: false, reason: "no_employee_phone" });
-          console.error("âŒ Aufgaben-WhatsApp: Mitarbeiter-Telefonnummer fehlt", {
+          console.error("❌ Aufgaben-WhatsApp: Mitarbeiter-Telefonnummer fehlt", {
             taskId: task.id, assigneeId: task.assigneeId, assigneeName: task.assigneeName,
           });
           continue;
         }
         if (typeof sendWhatsApp !== "function") {
           notifications.push({ taskId: task.id, sent: false, reason: "whatsapp_not_configured" });
-          console.error("âŒ Aufgaben-WhatsApp: Versandfunktion fehlt", { taskId: task.id });
+          console.error("❌ Aufgaben-WhatsApp: Versandfunktion fehlt", { taskId: task.id });
           continue;
         }
-        const priorityLabel = task.priority === "sofort" ? "ðŸ”´ Sofort" : task.priority === "heute" ? "ðŸŸ¡ Heute" : "ðŸŸ¢ Normal";
+        const priorityLabel = task.priority === "sofort" ? "🔴 Sofort" : task.priority === "heute" ? "🟡 Heute" : "🟢 Normal";
         const lines = [
-          `ðŸ“Œ Neue Aufgabe Â· ${task.taskType || "Aufgabe"}`,
+          `📌 Neue Aufgabe · ${task.taskType || "Aufgabe"}`,
           `*${task.title}*`,
-          task.creatorName ? `ðŸ‘¤ Von: ${task.creatorName}` : "",
-          task.jobName ? `ðŸ—ï¸ ${task.jobName}${task.jobId ? ` (#${task.jobId})` : ""}` : "",
-          task.address ? `ðŸ“ ${task.address}` : "",
-          task.dueDate ? `ðŸ“… FÃ¤llig: ${task.dueDate.split("-").reverse().join(".")}` : "",
-          `PrioritÃ¤t: ${priorityLabel}`,
-          task.reminder ? financeTaskWhatsAppDetail(task.reminder) || `â„¹ï¸ ${task.reminder}` : "",
-          task.contactPhone ? `ðŸ“ž ${task.contactName ? task.contactName + ": " : ""}${task.contactPhone}` : "",
-          task.contactEmail ? `âœ‰ï¸ ${task.contactEmail}` : "",
+          task.creatorName ? `👤 Von: ${task.creatorName}` : "",
+          task.jobName ? `🏗️ ${task.jobName}${task.jobId ? ` (#${task.jobId})` : ""}` : "",
+          task.address ? `📍 ${task.address}` : "",
+          task.dueDate ? `📅 Fällig: ${task.dueDate.split("-").reverse().join(".")}` : "",
+          `Priorität: ${priorityLabel}`,
+          task.reminder ? financeTaskWhatsAppDetail(task.reminder) || `ℹ️ ${task.reminder}` : "",
+          task.contactPhone ? `📞 ${task.contactName ? task.contactName + ": " : ""}${task.contactPhone}` : "",
+          task.contactEmail ? `✉️ ${task.contactEmail}` : "",
         ].filter(Boolean);
         try {
-          console.log("ðŸ“¤ Aufgaben-WhatsApp wird gesendet", {
+          console.log("📤 Aufgaben-WhatsApp wird gesendet", {
             taskId: task.id,
             assigneeId: task.assigneeId,
             assigneeName: task.assigneeName,
             employeePhone,
           });
-          console.log("ðŸ§ª TASK-WA 4/5 sendWhatsApp wird aufgerufen", { taskId: task.id });
+          console.log("🧪 TASK-WA 4/5 sendWhatsApp wird aufgerufen", { taskId: task.id });
           // Absichtlich ohne eigenen Sonderweg: exakt dieselbe Versandfunktion wie Kristine.
           await sendWhatsApp({
   to: employeePhone,
@@ -4075,9 +4075,9 @@ const open = taskId
     { id: `task_done:${task.id}`, title: "Erledigt" }
   ]
 });
-          console.log("ðŸ§ª TASK-WA 5/5 sendWhatsApp erfolgreich beendet", { taskId: task.id });
+          console.log("🧪 TASK-WA 5/5 sendWhatsApp erfolgreich beendet", { taskId: task.id });
           notifications.push({ taskId: task.id, sent: true });
-          console.log("âœ… Aufgaben-WhatsApp versendet", { taskId: task.id, assigneeName: task.assigneeName });
+          console.log("✅ Aufgaben-WhatsApp versendet", { taskId: task.id, assigneeName: task.assigneeName });
         } catch (error) {
           const reason = String(error?.message || error);
           const reasonCode = error?.metaCode === 131047 || /24.?hour|re-engagement|outside.*window/i.test(reason)
@@ -4086,7 +4086,7 @@ const open = taskId
               ? `meta_${error.metaCode}`
               : reason;
           notifications.push({ taskId: task.id, sent: false, reason: reasonCode, detail: reason });
-          console.error("âŒ Aufgaben-WhatsApp fehlgeschlagen", {
+          console.error("❌ Aufgaben-WhatsApp fehlgeschlagen", {
             taskId: task.id,
             assigneeId: task.assigneeId,
             assigneeName: task.assigneeName,
@@ -4102,8 +4102,8 @@ const open = taskId
   });
 
   // Restore the shared project assignment of previously detached, open months.
-  // Das Promise bleibt nach auÃŸen verfÃ¼gbar, damit geordnete Shutdowns und
-  // Tests auf die tatsÃ¤chlich abgeschlossene Startmigration warten kÃ¶nnen.
+  // Das Promise bleibt nach außen verfügbar, damit geordnete Shutdowns und
+  // Tests auf die tatsächlich abgeschlossene Startmigration warten können.
   const startupReady = new Promise(resolve => setImmediate(resolve))
     .then(() => migrateHistoricalReleasedTime())
     .catch(error => {
